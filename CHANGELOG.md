@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.1.1 (unreleased)
+## 1.1.2 (unreleased)
+
+- Splunkbase accepts the package. `app.manifest` named `CHANGELOG.md` as the
+  release notes, but the file was not in the package, so the Splunk Packaging
+  Toolkit rejected the upload. The manifest no longer names release notes.
+
+## 1.1.1 (2026-12-12)
 
 - The package passes AppInspect's ARM (aarch64) check. The gRPC, protobuf and
   OpenTelemetry libraries that solnlib 8 pulls in for an optional telemetry
