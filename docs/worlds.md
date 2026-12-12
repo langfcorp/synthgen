@@ -66,6 +66,11 @@ printed rather than retyped: the reader skips the header row only when it
 matches the declared fields exactly, and otherwise treats it as a host called
 `machinename`.
 
+**World Explorer** shows what a world actually contains: its configuration,
+its cohorts, which activities draw on each, and the projected shape of its day.
+
+![World Explorer, showing a world's configuration, cohorts, activity mix and hour-of-day profile](./img/02-explorer.png)
+
 ---
 
 ## Cohorts
@@ -173,7 +178,7 @@ group replaces the contents of group 1 and leaves the rest of the match alone.
 
 ### Behaviours
 
-A behaviour decides the shape of an activity across a day. Five ship with the
+A behaviour decides the shape of an activity across a day. Six ship with the
 add-on:
 
 | Behaviour | Fires |
@@ -183,15 +188,18 @@ add-on:
 | `admin` | Like `presence`, over privileged accounts, with an after-hours tail |
 | `fleet` | For every host in a cohort, every cycle |
 | `window` | Inside a fixed daily window, across a cohort or a user population |
+| `derived` | A delay after each event of another activity, for records that follow one another |
 
 Each behaviour takes its own keys on the activity stanza, listed in the
 [settings reference](./reference.md). A source pack can register a behaviour of
-its own when none of the five gives the right shape. See
+its own when none of the six gives the right shape. See
 [Writing a source pack](./source-packs.md).
 
 ---
 
 ## World builder
+
+![World builder, editing the cohorts of a world](./img/03-world-builder.png)
 
 **Build**, then **World builder**, creates and edits a world without
 hand editing a configuration file: the two inventory tables, the working day, and
@@ -246,6 +254,8 @@ inputs**.
 ---
 
 ## Activity builder
+
+![Activity builder, previewing events rendered from a pasted sample](./img/04-activity-builder.png)
 
 **Build**, then **Activity builder**, turns a sample into a working
 activity in five steps.

@@ -46,7 +46,7 @@ row. The engine skips that header row when it matches the declared
 
 There are seven kinds: `world:`, `schedule:`, `cohort:`, `usercohort:`,
 `lookup:`, `activity:` and `format:`. The segment after the kind is the world
-identifier. So `[activity:e8:sysmon_process_1]`, never `[sysmon_process_1]`.
+identifier. So `[activity:acme:sysmon_process_1]`, never `[sysmon_process_1]`.
 
 Merged configuration is why. An unprefixed `[sysmon_sample]` shipped by two
 different packs becomes a *single* merged stanza, with keys overwritten by
@@ -68,11 +68,11 @@ export = system
 ### `world` decides whether a pack brings its own inventory
 
 Leave the pack's own `[world:<id>]` out of `synthgen.conf` entirely and set
-`world = e8`, or whichever identifier, on every activity stanza. The pack's
+`world = acme`, or whichever identifier, on every activity stanza. The pack's
 activities then run against somebody else's hosts and users instead of shipping
 a redundant inventory of their own.
 
-A pack that *is* the world defines `[world:e8]` and lets each activity's world
+A pack that *is* the world defines `[world:acme]` and lets each activity's world
 segment resolve `world` implicitly.
 
 ---
@@ -91,25 +91,25 @@ down at all.
 
 ## Correlated records
 
-Some records only exist because another record did: a verification after a
+Some records only exist because another record did: an MFA challenge after a
 login, a session on a target after the vault opened it. Author the first as any
 activity, and the second as a `derived` activity that names it:
 
 ```ini
-[activity:e8:sfdc_verificationhistory@login]
+[activity:acme:acme_portal_mfa@login]
 behaviour   = derived
-world       = e8
-parent      = activity:e8:sfdc_loginhistory@direct
-parent_only = "Status": "Success"
-delay       = 10s:600s
-format      = format:e8:sfdc_verificationhistory@login
+world       = acme
+parent      = activity:acme:acme_portal_audit
+parent_only = "action": "login", "result": "success"
+delay       = 5s:90s
+format      = format:acme:acme_portal_mfa@login
 
-[format:e8:sfdc_verificationhistory@login]
-sample     = sfdc_verificationhistory_login.sample
-sourcetype = sfdc:verificationhistory
-token.4.token           = "LoginHistoryId": "(0Ya[0-9A-Za-z]{15})"
-token.4.replacementType = parent
-token.4.replacement     = "Id": "(0Ya[0-9A-Za-z]{15})"
+[format:acme:acme_portal_mfa@login]
+sample     = acme_portal_mfa.log
+sourcetype = acme:portal:mfa
+token.2.token           = "login_request_id": "([0-9A-Fa-f]{8})"
+token.2.replacementType = parent
+token.2.replacement     = "request_id": "([0-9A-F]{8})"
 ```
 
 The child fires once per parent event that `parent_only` admits, `delay`
@@ -153,8 +153,11 @@ class RegistrySurvey(Behaviour):
 
 `plan` returns every `PlannedEvent` this activity produces on one local date.
 `ctx` carries `.world`, `.seed` and `.scale`, and `source` is the
-`catalogue.Source` the engine built from the activity stanza, with each of the
-behaviour's own `params` keys on it as an attribute.
+`catalogue.Activity` the engine built from the activity stanza. The engine's
+own keys, such as `cohort`, `users`, `cycle`, `start` and `end`, are
+attributes on it. A key only your behaviour reads is not: read it with
+`source.get("key", "default")`, which returns the stanza's string, and
+convert it yourself.
 
 The engine walks every installed app for that file and imports it on load, so
 `@register` runs exactly as it does for a built-in, and
@@ -178,13 +181,17 @@ Four rules apply:
 
 ## Checking a pack
 
-Before shipping, run the reports against the pack from the command line. They
-read configuration, plan a day, and render events without sending anything.
+Before shipping, install the pack on a Splunk instance alongside TA-synthgen
+and run the reports from the command line. They read configuration, plan a
+day, and render events without sending anything. They read configuration
+through Splunk's `btool`, so they run through `splunk cmd python3` on that
+instance:
 
 ```sh
-PYTHONPATH=bin/lib python3 -m synthgen.cli --list-activities --apps-root ..
-PYTHONPATH=bin/lib python3 -m synthgen.cli --report --world e8 --apps-root ..
-PYTHONPATH=bin/lib python3 -m synthgen.cli --preview 20 --world e8 --apps-root ..
+CLI="/opt/splunk/bin/splunk cmd python3 /opt/splunk/etc/apps/TA-synthgen/bin/synthgen_cli.py"
+$CLI --list-activities
+$CLI --report --world acme
+$CLI --preview 20 --world acme
 ```
 
 Then, on an instance with the pack installed, check that the sourcetypes it

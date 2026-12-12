@@ -20,6 +20,8 @@ Synthgen suits the cases a replay tool cannot cover: events that have to agree
 with each other across activities, hosts and users that persist between runs,
 and a history you can fill in and then continue.
 
+![The Synthgen status page, listing every input and the activities each world runs](./img/01-status.png)
+
 ---
 
 ## Features
@@ -210,6 +212,8 @@ the menu opens by default, and as a classic SimpleXML dashboard under
 Splunk Web's theme for the app, let every table sort, filter and page, open a
 row of the inputs, cohorts and activities tables to its detail, and read the
 configuration once per page rather than once per panel.
+
+![A Splunk search over events Synthgen generated, by sourcetype](./img/05-search.png)
 
 ---
 

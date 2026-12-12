@@ -125,6 +125,9 @@ an index.
 Each skill ends with a worked example. Together they build one small,
 made-up pack: the `acme` world, a JSON audit log from a fictional web portal,
 and a nightly backup log driven by a custom `acme_weekday_batch` behaviour.
+The pack also has the MFA record from
+[Correlated records](source-packs#correlated-records), which follows each
+successful portal login.
 Every name and address in it is invented.
 
 The finished pack is in
@@ -138,5 +141,5 @@ $SPLUNK_HOME/bin/splunk cmd python3 \
   --report --world acme --date 2026-12-14
 ```
 
-You should see 60 hosts and 40 users, about 1,860 portal events and 14 backup
-events for that Monday.
+You should see 60 hosts and 40 users, and for that Monday about 1,860 portal
+events, about 460 MFA events and 14 backup events.

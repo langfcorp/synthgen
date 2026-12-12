@@ -223,7 +223,7 @@ always followed the same way, and the parent activity is untouched.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `parent` | none | The full stanza name of the activity to follow, e.g. `activity:e8:sfdc_loginhistory@direct`. Required |
+| `parent` | none | The full stanza name of the activity to follow, e.g. `activity:acme:acme_portal_audit`. Required |
 | `parent_only` | none | Regular expression. Only parent events whose rendered text matches it are followed |
 | `delay` | `0s` | How long after the parent event the child lands: `30s`, or a range such as `10s:600s` drawn per event. Never negative |
 | `chance` | `1` | Probability that a qualifying parent event is followed at all |
@@ -313,8 +313,8 @@ event's own key and the token number, so the same event always renders the
 same date, and adding an offset never changes another token's random draw.
 
 A `parent` token is how a record carries something from the record it follows:
-a VerificationHistory's `LoginHistoryId` is the `Id` of the login, a PSM
-Connect's `src` is the address the SecurID login came from. On an event that
+an MFA challenge's `login_request_id` is the `request_id` of the login it
+follows, and a remote session's `src` is the address the login came from. On an event that
 has no parent the token never has a value, and the field keeps the sample's
 own, which the run reports like any other token that found nothing.
 
@@ -398,10 +398,14 @@ Use `splunk cmd python3`, not `/opt/splunk/bin/python3` directly. The latter
 fails on a missing shared library, because it needs the library path that the
 `splunkd` environment supplies and a bare invocation does not get.
 
-The reporting flags need none of that if you would rather run them from a
-checkout. Everything under `bin/lib/synthgen/` is pure standard library Python,
-so this works on a laptop with no Splunk anywhere in sight:
+The engine is pure standard library Python, but every flag that reads
+configuration (`--report`, `--preview`, `--list-worlds`, `--list-activities`)
+reads it through `splunk cmd btool`, so those need a Splunk installation. The
+tool looks for `bin/splunk` two levels above `--apps-root`, then under
+`$SPLUNK_HOME`. Only `--generate-inventory`, which reads no configuration, runs
+from a plain checkout with no Splunk:
 
 ```sh
-PYTHONPATH=bin/lib python3 -m synthgen.cli --report --world demo --apps-root ..
+PYTHONPATH=bin/lib python3 -m synthgen.cli --generate-inventory ./lookups \
+    --world acme --hosts 60 --users 40
 ```

@@ -1,0 +1,1 @@
+{"time": "2026-12-11T09:14:20Z", "app": "acme-portal", "event": "mfa_challenge", "user": "alice", "method": "push", "outcome": "approved", "login_request_id": "6F1C2A9E"}
