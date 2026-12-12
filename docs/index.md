@@ -353,6 +353,7 @@ Built and maintained by Tom Langford.
 - [Modelling a world](./worlds.md), the concepts an input runs on
 - [Settings reference](./reference.md), every key, mode and flag
 - [Writing a source pack](./source-packs.md), for vendor-specific content
+- [AI skills](./skills.md), for having an AI assistant build worlds, sources and behaviours
 - [Splunk modular inputs](https://docs.splunk.com/Documentation/Splunk/latest/AdvancedDev/ModInputsIntro)
 - [Splunk HTTP Event Collector](https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector)
 

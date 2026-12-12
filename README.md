@@ -35,12 +35,14 @@ source is in [`docs/`](docs/):
 - [Modelling a world](docs/worlds.md)
 - [Settings reference](docs/reference.md)
 - [Writing a source pack](docs/source-packs.md)
+- [AI skills for building synthgen content](docs/skills.md)
 
 ## What's in this repository
 
 - `TA-synthgen/`: the contents of the current release's package, for browsing.
   Install from the release download, not from this folder.
 - `docs/`: the documentation, served by GitHub Pages.
+- `skills/`: Agent Skills for creating worlds, activities and behaviours.
 - `CHANGELOG.md`: what changed in each release.
 
 Development happens in a separate repository, and this one is updated with

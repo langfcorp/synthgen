@@ -1,0 +1,4 @@
+{"time": "2026-12-11T09:14:03Z", "app": "acme-portal", "user": "alice", "src_ip": "10.20.4.10", "action": "login", "result": "success", "request_id": "6f1c2a9e"}
+{"time": "2026-12-11T09:20:41Z", "app": "acme-portal", "user": "alice", "src_ip": "10.20.4.10", "action": "view_report", "result": "success", "request_id": "0b7d33c1"}
+{"time": "2026-12-11T09:31:12Z", "app": "acme-portal", "user": "alice", "src_ip": "10.20.4.10", "action": "export_report", "result": "success", "request_id": "9e04f5aa"}
+{"time": "2026-12-11T10:02:55Z", "app": "acme-portal", "user": "alice", "src_ip": "10.20.4.10", "action": "login", "result": "failure", "request_id": "4c6e8b20"}
