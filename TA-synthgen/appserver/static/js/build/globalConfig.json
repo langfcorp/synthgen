@@ -1,0 +1,365 @@
+{
+    "meta": {
+        "name": "TA-synthgen",
+        "restRoot": "ta_synthgen",
+        "version": "1.1.0",
+        "displayName": "Synthgen",
+        "schemaVersion": "0.0.9",
+        "supportedThemes": [
+            "light"
+        ],
+        "_uccVersion": "5.58.0"
+    },
+    "pages": {
+        "configuration": {
+            "title": "Configuration",
+            "description": "HEC receivers and logging for Synthgen.",
+            "tabs": [
+                {
+                    "name": "account",
+                    "title": "HEC receivers",
+                    "table": {
+                        "actions": [
+                            "edit",
+                            "delete",
+                            "clone"
+                        ],
+                        "header": [
+                            {
+                                "label": "Name",
+                                "field": "name"
+                            },
+                            {
+                                "label": "URL",
+                                "field": "hec_url"
+                            }
+                        ]
+                    },
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for this receiver.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Name must begin with a letter and consist exclusively of alphanumeric characters and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of name should be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "HEC URL",
+                            "field": "hec_url",
+                            "help": "Base URL of the receiver, e.g. https://hec.example.net:8088 -- no path. /services/collector/event is appended.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Enter a base URL with no path, e.g. https://hec.example.net:8088",
+                                    "pattern": "^https?://[^/\\s]+/?$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "HEC token",
+                            "field": "hec_token",
+                            "help": "Token for that receiver. Stored in storage/passwords, never in a conf file.",
+                            "required": true,
+                            "encrypted": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of token should be between 1 and 200",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                }
+                            ]
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Verify TLS certificate",
+                            "field": "hec_verify_tls",
+                            "defaultValue": 1,
+                            "help": "Verify the receiver's certificate. Turning this off sends events unverified across a network, which is a decision and not a default."
+                        },
+                        {
+                            "type": "text",
+                            "label": "CA bundle",
+                            "field": "hec_ca_file",
+                            "required": false,
+                            "help": "CA bundle the receiver's certificate is verified against. Required when TLS verification is on.",
+                            "options": {
+                                "enable": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "logging",
+                    "title": "Logging",
+                    "entity": [
+                        {
+                            "type": "singleSelect",
+                            "label": "Log level",
+                            "options": {
+                                "disableSearch": true,
+                                "autoCompleteFields": [
+                                    {
+                                        "value": "DEBUG",
+                                        "label": "DEBUG"
+                                    },
+                                    {
+                                        "value": "INFO",
+                                        "label": "INFO"
+                                    },
+                                    {
+                                        "value": "WARNING",
+                                        "label": "WARNING"
+                                    },
+                                    {
+                                        "value": "ERROR",
+                                        "label": "ERROR"
+                                    },
+                                    {
+                                        "value": "CRITICAL",
+                                        "label": "CRITICAL"
+                                    }
+                                ]
+                            },
+                            "defaultValue": "INFO",
+                            "field": "loglevel",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Log level must be one of: DEBUG, INFO, WARNING, ERROR, CRITICAL",
+                                    "pattern": "^DEBUG|INFO|WARNING|ERROR|CRITICAL$"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        "inputs": {
+            "title": "Inputs",
+            "description": "One input runs exactly one world. Run two worlds by creating two inputs, which is also how each gets its own seed, scale, index and checkpoint state.",
+            "table": {
+                "actions": [
+                    "edit",
+                    "delete",
+                    "clone"
+                ],
+                "header": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "World",
+                        "field": "world"
+                    },
+                    {
+                        "label": "Output",
+                        "field": "output"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled"
+                    }
+                ],
+                "moreInfo": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "World",
+                        "field": "world"
+                    },
+                    {
+                        "label": "Interval",
+                        "field": "interval"
+                    },
+                    {
+                        "label": "Seed",
+                        "field": "seed"
+                    },
+                    {
+                        "label": "Scale",
+                        "field": "scale"
+                    },
+                    {
+                        "label": "Output",
+                        "field": "output"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled"
+                    }
+                ]
+            },
+            "services": [
+                {
+                    "name": "synthgen",
+                    "title": "Synthgen world",
+                    "subTitle": "Generate one simulated world on an interval.",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for this input.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Input name must begin with a letter and consist exclusively of alphanumeric characters and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of input name should be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "World",
+                            "field": "world",
+                            "help": "Which [world:<id>] to run, from the merged synthgen.conf.",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "field": "interval",
+                            "label": "Interval",
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Interval must be either a non-negative number, CRON interval or -1.",
+                                    "pattern": "^((?:-1|\\d+(?:\\.\\d+)?)|(([\\*\\d{1,2}\\,\\-\\/]+\\s){4}[\\*\\d{1,2}\\,\\-\\/]+))$"
+                                }
+                            ],
+                            "help": "How often to generate, in seconds.",
+                            "required": true,
+                            "defaultValue": "60"
+                        },
+                        {
+                            "type": "text",
+                            "label": "Seed",
+                            "field": "seed",
+                            "help": "Deterministic seed for every draw this world makes. The same seed always reproduces the same world and the same events.",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "label": "Scale",
+                            "field": "scale",
+                            "defaultValue": "1.0",
+                            "help": "Multiplier applied to planned event volume.",
+                            "required": false
+                        },
+                        {
+                            "type": "text",
+                            "label": "Backfill days",
+                            "field": "backfill_days",
+                            "defaultValue": "7",
+                            "help": "How many days of history to fill in on the first run.",
+                            "required": false
+                        },
+                        {
+                            "type": "text",
+                            "label": "Backfill max events/sec",
+                            "field": "backfill_max_eps",
+                            "defaultValue": "2000",
+                            "help": "Rate limit applied while catching up on history.",
+                            "required": false
+                        },
+                        {
+                            "type": "text",
+                            "label": "Max events per run",
+                            "field": "max_events_per_run",
+                            "defaultValue": "1000000",
+                            "help": "How many events one run sends before it stops and the next interval carries on from there -- what paces a backfill across runs. 0 means no limit.",
+                            "required": false
+                        },
+                        {
+                            "type": "text",
+                            "label": "Max seconds per run",
+                            "field": "max_seconds_per_run",
+                            "defaultValue": "3600",
+                            "help": "How long one run may spend before it stops and the next interval carries on from there. 0 means no limit.",
+                            "required": false
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "Output",
+                            "field": "output",
+                            "defaultValue": "stream",
+                            "required": true,
+                            "help": "Where events go. `stream` writes them to this splunkd as modular input XML. `hec` posts them to the receiver named below.",
+                            "options": {
+                                "disableSearch": true,
+                                "autoCompleteFields": [
+                                    {
+                                        "label": "Stream to this instance",
+                                        "value": "stream"
+                                    },
+                                    {
+                                        "label": "Post to a HEC receiver",
+                                        "value": "hec"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "HEC receiver",
+                            "field": "account",
+                            "required": false,
+                            "help": "Which configured HEC receiver to post to. Required when Output is `hec`, ignored otherwise.",
+                            "options": {
+                                "referenceName": "account"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "label": "Index override",
+                            "field": "index_override",
+                            "required": false,
+                            "help": "Force every event's index to this value regardless of what the activity's format says. Leave blank to let each format decide."
+                        },
+                        {
+                            "type": "text",
+                            "label": "Apps",
+                            "field": "apps",
+                            "required": false,
+                            "help": "Comma-separated app names to read conf from. Blank means every app under the apps directory."
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Reset checkpoint state",
+                            "field": "reset_state",
+                            "defaultValue": 0,
+                            "help": "Discard saved checkpoint state and start over on the next run. Turn this back off afterwards: while it is on, every run discards the checkpoint and re-emits the backfill window."
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

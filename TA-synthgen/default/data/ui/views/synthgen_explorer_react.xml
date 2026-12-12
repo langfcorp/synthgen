@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- The React version of synthgen_explorer_classic.xml. The page is
+     appserver/static/pages/synthgen_explorer_react.js, built from ui/ (see
+     ui/README.md) and loaded by appserver/templates/synthgen_react.html.
+     Deep-link a world with ?world=<id>. -->
+<view template="TA-synthgen:/templates/synthgen_react.html" type="html" isDashboard="False">
+  <label>World Explorer</label>
+</view>

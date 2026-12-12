@@ -1,0 +1,7 @@
+machinename,ip,os,type,domain
+web-syd-01,10.20.0.11,linux,server,example.internal
+web-syd-02,10.20.0.12,linux,server,example.internal
+db-syd-01,10.20.0.21,linux,server,example.internal
+wks-0417,10.20.4.31,linux,laptop,example.internal
+wks-0418,10.20.4.32,linux,laptop,example.internal
+wks-0419,10.20.4.33,linux,laptop,example.internal

@@ -1,0 +1,27 @@
+<nav search_view="search" color="#5CC05C">
+  <!--
+    Overview and Explorer are the two pages most visits start on; Coverage answers "is the data
+    usable" so it sits beside them rather than under Configuration. Icons show only on top-level
+    items (the collapsed left rail), so each must be distinct and must not reuse a built-in one
+    (chartpanels is Dashboards, magnifier Search, bell Alerts). A new page does NOT appear here
+    automatically: add it to the collection whose question it answers.
+  -->
+  <view name="synthgen_status_react" default="true" icon="pulse" />
+  <view name="synthgen_explorer_react" icon="circlesfour" />
+  <view name="synthgen_coverage_react" icon="filemagnifier" />
+  <collection label="Build" icon="layout">
+    <view name="synthgen_world_builder" />
+    <view name="synthgen_activity_builder" />
+  </collection>
+  <collection label="Configuration" icon="cog">
+    <view name="inputs" />
+    <view name="configuration" />
+  </collection>
+  <collection label="Classic dashboards" icon="layoutoverview">
+    <view name="synthgen_status" />
+    <view name="synthgen_explorer_classic" />
+    <view name="synthgen_coverage" />
+  </collection>
+  <view name="search" />
+  <view name="dashboards" />
+</nav>

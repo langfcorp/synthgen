@@ -1,0 +1,143 @@
+<dashboard version="1.1" theme="light" stylesheet="synthgen.css" script="synthgen_mv_scroll.js">
+  <label>Add-on coverage</label>
+  <init>
+    <set token="sg_mv_scroll">{"coverage_parsers":{"fields": ["Which"], "maxHeight": "8em"}, "coverage_sourcetypes":{"fields": ["Source","Synthgen Activity --&gt; Format"], "maxHeight": "8em"}, "coverage_indexes":{"fields": ["Which"], "maxHeight": "8em"}}</set>
+  </init>
+  <row>
+    <panel>
+      <title>Sourcetypes with no props</title>
+      <single>
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
+| search title="format:*"
+| stats count by sourcetype
+| join type=left sourcetype 
+    [| rest /services/saved/sourcetypes splunk_server=local 
+    | rename title as sourcetype, eai:acl.app as parsed_by 
+    | stats count by parsed_by sourcetype] 
+| where isnull(parsed_by)
+| stats dc(sourcetype) as uncovered</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="height">110</option>
+        <option name="link.visible">0</option>
+        <option name="rangeColors">["0x1e7d3c","0xc2231f"]</option>
+        <option name="rangeValues">[0]</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="underLabel">No sourcetype defined</option>
+        <option name="useColors">1</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Add-ons supplying the parsing</title>
+      <table id="coverage_parsers">
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
+| search title="format:*"
+| stats count by sourcetype
+| join type=left sourcetype 
+    [| rest /services/saved/sourcetypes splunk_server=local 
+    | rename title as sourcetype, eai:acl.app as parsed_by 
+    | stats count by parsed_by sourcetype]
+| where isnotnull(parsed_by)
+| stats dc(sourcetype) as sourcetypes, values(sourcetype) as which by parsed_by
+| join type=left parsed_by
+    [| rest /services/apps/local splunk_server=local
+    | rename title as parsed_by
+    | table parsed_by, label, version]
+| sort - sourcetypes
+| table parsed_by, label, version, state, sourcetypes, which
+| rename parsed_by as "App", label as "Name", version as "Version", sourcetypes as "Sourcetypes", which as "Which"</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Sourcetypes</title>
+      <table id="coverage_sourcetypes">
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
+| search title="format:*" OR title="activity:*" 
+| eval format=coalesce(format,title)
+| rex field=title ".+:(?&lt;world&gt;.+):.+" 
+| rex field=title "activity:.+:(?&lt;activity&gt;.*)" 
+| eval activity=if(disabled==1, activity." [".behaviour."] [DISABLED]", activity." [".behaviour."]") 
+| eval disabled=if(isnull(activity), null(), disabled) 
+| fields sourcetype source eai:acl.app activity format world sample disabled
+| stats count(activity) as activity_count values(*) as * sum(eval(if(disabled==0, 1, 0))) as live_count by format
+| rex field=format "format:.+:(?&lt;format_short&gt;.*)" 
+| eval synthgen_conf = mvmap(activity,activity." --&gt; ".format_short)
+| eval synthgen_conf=if(isnull(synthgen_conf), "no activity uses this format --&gt; ".format_short, synthgen_conf) 
+| fields - activity format_short
+| stats count(format) as format_count values(*) as * sum(*_count) as *_count by sourcetype
+| join type=left sourcetype 
+    [| rest /services/saved/sourcetypes splunk_server=local 
+    | rename title as sourcetype, eai:acl.app as parsed_by 
+    | stats count by parsed_by sourcetype] 
+| eval status=case(isnull(parsed_by), "NO SOURCETYPE DEFINED",
+    parsed_by=="system", "Splunk built-in",
+    1=1, "parsed by ".parsed_by) 
+| fillnull live_count 
+| sort status, sourcetype 
+| table status,sourcetype, source, world, activity_count, format_count, live_count, synthgen_conf, eai:acl.app
+| rename status as "Coverage", source as "Source", sourcetype as "Sourcetype", world as "World", synthgen_conf as "Synthgen Activity --&gt; Format", activity_count as "Activity Count", format_count as "Format Count", live_count as "Enabled", eai:acl.app as "Synthgen App"</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="count">50</option>
+        <option name="drilldown">none</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="rowNumbers">false</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Coverage">
+          <colorPalette type="map">{"NO SOURCETYPE DEFINED":#c2231f}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Target indexes</title>
+      <table id="coverage_indexes">
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
+| search title="format:*"
+| eval world=mvindex(split(title,":"),1)
+| stats values(title) as formats, dc(title) as n by world index
+| join type=left world
+    [| rest /servicesNS/nobody/TA-synthgen/data/inputs/synthgen splunk_server=local
+    | search index_override!=""
+    | eval formats="index_override on input ".title
+    | eval index=index_override
+    | table world, index, formats]
+| join type=left index
+    [| rest /services/data/indexes splunk_server=local
+    | rename title as index
+    | eval found="yes"
+    | table index, found, maxTotalDataSizeMB]
+| eval status=if(found=="yes", "exists", "NO SUCH INDEX")
+| sort status, index
+| table status, index, n, formats
+| rename status as "Index", index as "Name", n as "Formats targeting it",
+         formats as "Which"</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Index">
+          <colorPalette type="map">{"exists":#1e7d3c,"NO SUCH INDEX":#c2231f}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</dashboard>

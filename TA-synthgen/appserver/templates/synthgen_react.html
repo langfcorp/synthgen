@@ -1,0 +1,30 @@
+## The page behind every `<view type="html">` that names it in
+## default/data/ui/views/synthgen_*_react.xml. Splunk Web renders this Mako
+## template with `page` set to the view's name and loads the React bundle of
+## that name from appserver/static/pages/, after the vendor bundle every page
+## shares. The Splunk bar, app bar and footer are added by the bundle itself
+## through the server's Layout API (@splunk/react-page).
+##
+## This is the legacy template shape (the one @splunk/create scaffolds), kept
+## because it renders on Splunk Enterprise 9.x and 10.x alike; Splunk's own
+## `pages/splunk_ui_app.html` needs 10.4 or later.
+<!DOCTYPE html>
+<html class="no-js" lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta http-equiv="x-ua-compatible" content="ie=edge" />
+        <title>Synthgen</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+    </head>
+    <body>
+        <script src="${make_url('/config?autoload=1')}" crossorigin="use-credentials"></script>
+        <script src="${make_url('/static/js/i18n.js')}"></script>
+        <script src="${make_url('/i18ncatalog?autoload=1')}"></script>
+        <script>
+            __splunkd_partials__ = ${json_decode(splunkd)};
+        </script>
+        <% page_path = "/static/app/TA-synthgen/pages/" + page + ".js" %>
+        <script src="${make_url('/static/app/TA-synthgen/pages/vendor.js')}"></script>
+        <script src="${make_url(page_path)}"></script>
+    </body>
+</html>

@@ -1,0 +1,18 @@
+<dashboard version="1.1" stylesheet="synthgen.css" script="synthgen_activity_builder.js">
+  <label>Activity builder</label>
+  <description>
+    Create or edit an activity: the sample it logs, the format it is logged in, the tokens that put a world's own hosts and users into it, and the behaviour that decides when it logs.
+  </description>
+  <row>
+    <panel>
+      <html>
+        <p class="sg-explainer">
+          This page writes an <code>[activity:...]</code> stanza and the <code>[format:...]</code> it points at into <code>local/synthgen.conf</code>.
+        </p>
+        <div id="synthgen-activity-builder" class="sg-form">
+          <p class="sg-busy">Loading the activity builder&#8230;</p>
+        </div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

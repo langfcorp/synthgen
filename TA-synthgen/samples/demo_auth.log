@@ -1,0 +1,4 @@
+Aug 20 08:14:22 wks-0417 login[24601]: pam_unix(login:session): session opened for user alice by LOGIN(uid=0)
+Aug 20 08:14:23 wks-0417 systemd-logind[981]: New session 3 of user alice.
+Aug 20 17:41:09 wks-0417 login[24601]: pam_unix(login:session): session closed for user alice
+Aug 20 17:41:09 wks-0417 systemd-logind[981]: Removed session 3 of user alice.

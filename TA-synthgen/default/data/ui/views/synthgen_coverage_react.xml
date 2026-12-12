@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- The React version of synthgen_coverage.xml. The page is
+     appserver/static/pages/synthgen_coverage_react.js, built from ui/ (see
+     ui/README.md) and loaded by appserver/templates/synthgen_react.html. -->
+<view template="TA-synthgen:/templates/synthgen_react.html" type="html" isDashboard="False">
+  <label>Add-on coverage</label>
+</view>

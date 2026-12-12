@@ -1,0 +1,57 @@
+{
+    "dependencies": null,
+    "incompatibleApps": null,
+    "info": {
+        "author": [
+            {
+                "company": null,
+                "email": null,
+                "name": "Tom Langford"
+            }
+        ],
+        "classification": {
+            "categories": [
+                "Utilities, Tools, & Functionality"
+            ],
+            "developmentStatus": "Production/Stable",
+            "intendedAudience": "IT Professionals"
+        },
+        "commonInformationModels": null,
+        "description": "Deterministic synthetic telemetry generator. Simulates a world of hosts and people and streams the rendered events into this instance, or posts them to any HTTP Event Collector receiver.",
+        "id": {
+            "group": null,
+            "name": "TA-synthgen",
+            "version": "1.1.0"
+        },
+        "license": {
+            "name": "Apache-2.0",
+            "text": "LICENSES/LICENSE.txt",
+            "uri": null
+        },
+        "privacyPolicy": {
+            "name": null,
+            "text": null,
+            "uri": null
+        },
+        "releaseDate": null,
+        "releaseNotes": {
+            "name": "CHANGELOG",
+            "text": "CHANGELOG.md",
+            "uri": ""
+        },
+        "title": "Synthgen"
+    },
+    "inputGroups": null,
+    "platformRequirements": null,
+    "schemaVersion": "2.0.0",
+    "supportedDeployments": [
+        "_standalone",
+        "_distributed",
+        "_search_head_clustering"
+    ],
+    "targetWorkloads": [
+        "_search_heads",
+        "_forwarders"
+    ],
+    "tasks": null
+}

@@ -1,0 +1,4 @@
+privileged,user_id,user_type,sid,domain
+0,alice,ad_user,S-1-5-21-1001-1001-1001-1101,example.internal
+0,bob,ad_user,S-1-5-21-1001-1001-1001-1102,example.internal
+1,carol,admin_account,S-1-5-21-1001-1001-1001-1103,example.internal

@@ -1,0 +1,2 @@
+Aug 20 09:15:01 web-syd-01 CRON[11821]: (root) CMD (/usr/local/bin/healthcheck.sh)
+Aug 20 09:15:01 web-syd-01 CRON[11822]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)

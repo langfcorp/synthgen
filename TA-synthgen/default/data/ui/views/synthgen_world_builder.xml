@@ -1,0 +1,21 @@
+<dashboard version="1.1" stylesheet="synthgen.css" script="synthgen_world_builder.js">
+  <label>World builder</label>
+  <description>
+    Create or edit a world: its host and user inventory, the working day it simulates, and the cohorts its samples draw from.
+  </description>
+  <row>
+    <panel>
+      <html>
+        <p class="sg-explainer">
+          A <b>world</b> is two CSVs of hosts and people, a working day, and the named <b>cohorts</b> an <code>activity / format</code> draws from. This page writes <code>[world:...], [schedule:...], [cohort:...], [usercohort:...], [lookup:...]</code> stanzas into <code>synthgen.conf</code>, and the inventory CSVs' lookup definitions into <code>transforms.conf</code>.
+        </p>
+        <div id="synthgen-setup" class="sg-form">
+          <p class="sg-busy">
+            Loading the world builder&#8230;
+          </p>
+        </div>
+      </html>
+    </panel>
+  </row>
+
+</dashboard>

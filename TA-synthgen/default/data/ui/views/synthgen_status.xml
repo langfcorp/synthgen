@@ -1,0 +1,146 @@
+<!-- Styled by appserver/static/synthgen.css, shared with the classic
+     World Explorer. That stylesheet is a light palette on purpose, so this
+     dashboard must stay theme="light" or dark chrome frames white cards. Editing
+     the CSS needs an /en-US/_bump before the browser picks it up. -->
+<dashboard version="1.1" theme="light" stylesheet="synthgen.css">
+  <label>Synthgen status</label>
+  <row>
+    <panel>
+      <html>
+        <p class="sg-explainer">
+          Install a <span class="sg-term">source pack</span> app and its
+          activities appear in "Discovered activities". For more detail on what a
+          world actually contains, see the <span class="sg-term"><a
+          href="synthgen_explorer_classic">World Explorer</a></span>.
+        </p>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Inputs</title>
+      <table>
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/data/inputs/synthgen splunk_server=local
+| eval status=if(disabled=0, "enabled", "disabled")
+| table eai:acl.app, title, world, interval, status, seed, scale, output, index_override, backfill_days, backfill_max_eps, max_events_per_run, max_seconds_per_run
+| rename eai:acl.app as app, title as "input name"</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <option name="link.visible">false</option>
+        <option name="refresh.display">progressbar</option>
+        <!-- `disabled = 1` is the one column on this page somebody scans for,
+             and a bare 0/1 is the worst way to show it: it reads backwards
+             (1 is the bad one) and carries no colour. -->
+        <format type="color" field="status">
+          <colorPalette type="map">{"disabled":#c2231f,"enabled":#1e7d3c}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Discovered activities</title>
+      <!-- One tile per stanza kind in the merged synthgen.conf, in the order
+           the conf and its spec list them. This used to be a column chart of
+           activities by app and world, which with one or two packs installed
+           was one or two bars: a count reads better as a number. The table
+           below is still where each activity is listed. -->
+      <single>
+        <title>Stanzas in the merged synthgen.conf</title>
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local count=0
+| rex field=title "^(?&lt;kind&gt;[^:]+):"
+| where isnotnull(kind)
+| eval order=case(kind=="world", 1, kind=="schedule", 2, kind=="cohort", 3, kind=="usercohort", 4, kind=="lookup", 5, kind=="activity", 6, kind=="format", 7, true(), 8)
+| stats count by order, kind
+| sort order
+| fields kind, count</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="trellis.enabled">1</option>
+        <option name="trellis.splitBy">kind</option>
+        <option name="trellis.size">small</option>
+        <option name="colorMode">none</option>
+        <option name="useColors">0</option>
+        <option name="numberPrecision">0</option>
+        <option name="showSparkline">0</option>
+        <option name="showTrendIndicator">0</option>
+        <option name="drilldown">none</option>
+        <option name="link.visible">false</option>
+        <option name="refresh.display">progressbar</option>
+      </single>
+      <table>
+        <search>
+          <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
+| search title="activity:*"
+| eval status=if(disabled=0, "enabled", "disabled")
+| table eai:acl.app, title, behaviour, status
+| rename eai:acl.app as app, title as "synthgen activity"</query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <option name="count">20</option>
+        <option name="link.visible">false</option>
+        <option name="refresh.display">progressbar</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"disabled":#c2231f,"enabled":#1e7d3c}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Generation, last 4 hours</title>
+      <chart>
+        <search>
+          <query>index=_internal component=ExecProcessor "synthgen.py" earliest=-4h
+| rex field=_raw "(?&lt;n&gt;\d+) events(?: for|,)"
+| timechart span=10m sum(n) as events</query>
+          <earliest>-4h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">line</option>
+        <option name="charting.axisTitleX.text">Time</option>
+        <option name="charting.axisTitleY.text">Events</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.axisY.abbreviation">none</option>
+        <option name="charting.chart.nullValueMode">zero</option>
+        <option name="charting.seriesColors">[0x5b7fa6]</option>
+        <option name="charting.drilldown">none</option>
+        <option name="height">260</option>
+        <option name="link.visible">false</option>
+      </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Synthgen logs</title>
+      <table>
+        <search>
+          <query>index=_internal component=ExecProcessor "synthgen.py" earliest=-4h
+| sort -_time
+| table _time, _raw</query>
+          <earliest>-4h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="count">20</option>
+        <option name="drilldown">none</option>
+        <option name="link.visible">false</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+
+</dashboard>

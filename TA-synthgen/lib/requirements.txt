@@ -1,0 +1,17 @@
+# Dependencies ucc-gen vendors into the built app's lib/ directory.
+#
+# Without this file ucc-gen builds an app with an EMPTY lib/, and nothing
+# says so: the generated REST handlers under bin/ import splunktaucclib at
+# module scope, so every Configuration and Inputs page request 500s on an
+# installed app that otherwise looks complete.
+#
+# splunktaucclib -- the REST handler base classes ucc-gen's generated
+#   ta_synthgen_rh_*.py are written against.
+# solnlib -- conf_manager, used by synthgen.credentials to read a HEC
+#   receiver's token back out of storage/passwords. It handles the 255
+#   character encryption limit by splitting long secrets across records,
+#   which is the reason not to hand-roll that call.
+# splunk-sdk -- splunklib, which both of the above are built on.
+splunktaucclib
+solnlib
+splunk-sdk

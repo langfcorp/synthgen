@@ -1,0 +1,4 @@
+10.20.4.31 - alice [20/Aug/2026:09:12:44] "GET https://api.example.com/v1/orders HTTP/1.1" 200 4213 "Mozilla/5.0"
+10.20.4.31 - alice [20/Aug/2026:09:12:45] "POST https://api.example.com/v1/orders HTTP/1.1" 201 118 "Mozilla/5.0"
+10.20.4.31 - alice [20/Aug/2026:09:13:02] "GET https://cdn.example.com/static/app.css HTTP/1.1" 304 0 "Mozilla/5.0"
+10.20.4.31 - alice [20/Aug/2026:09:13:19] "GET https://api.example.com/v1/reports?range=7d HTTP/1.1" 500 271 "Mozilla/5.0"
