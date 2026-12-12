@@ -18,8 +18,8 @@ The registry of source behaviours: the "when does this source fire" half of
 what used to be baked into planner.py's SOURCES dispatch.
 
 A behaviour is a pure function of (world, source, day) -- see `Behaviour`
-below. Five are built in (session, presence, admin, fleet, window). A source
-pack that needs a shape none of them provide ships its own module at
+below. Six are built in (session, presence, admin, fleet, window, derived). A
+source pack that needs a shape none of them provide ships its own module at
 `<app>/bin/synthgen_behaviours.py`:
 
     from synthgen.behaviours import Behaviour, register
@@ -71,7 +71,8 @@ class Behaviour:
         """Every PlannedEvent this source produces on this local date.
 
         `ctx` carries `.world`, `.seed` and `.scale`; `source` is a
-        `catalogue.Source`.
+        `catalogue.Activity`. Read a key only this behaviour uses with
+        `source.get("key", default)`.
         """
         raise NotImplementedError
 

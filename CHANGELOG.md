@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.1 (unreleased)
+
+- The package passes AppInspect's ARM (aarch64) check. The gRPC, protobuf and
+  OpenTelemetry libraries that solnlib 8 pulls in for an optional telemetry
+  module are left out of the build; nothing in synthgen uses them, and two of
+  them shipped x86-64-only compiled files. The app is pure Python again.
+- Documentation corrections: six built-in behaviours, the reporting command
+  line needs a Splunk installation, and a behaviour reads its own keys with
+  `source.get()`.
+
+## 1.1.0 (2026-12-12)
 
 - Correlated records: `behaviour = derived` activities follow a parent
   activity's events, with parent tokens and chain-scoped lookups.
