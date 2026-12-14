@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.2 (unreleased)
+## 1.1.2 (2026-12-12)
 
 - Splunkbase accepts the package. `app.manifest` named `CHANGELOG.md` as the
   release notes, but the file was not in the package, so the Splunk Packaging
