@@ -152,7 +152,8 @@ class Runner:
         self.params = dict(params)
 
         self.world_id = (params.get("world") or "").strip()
-        self.seed = (params.get("seed") or "").strip() or self.safe_stanza
+        self.seed = (params.get("seed") or "").strip() or stanza_name
+        self._legacy_seed = False
         self.scale = _float(params.get("scale"), 1.0)
         self.backfill_days = _int(params.get("backfill_days"), 7)
         self.backfill_max_eps = _int(params.get("backfill_max_eps"), 2000)
@@ -175,13 +176,11 @@ class Runner:
         self.gen = None
         self.out = None
 
-        self._eps_window_start = 0.0
+        self._eps_window_start = None
         self._eps_window_count = 0
 
     def run_once(self):
         try:
-            self.ensure_config()
-            self.ensure_output()
             self._emit_window()
             return 0
         except Exception as exc:
@@ -264,6 +263,13 @@ class Runner:
         self.hec_token = resolved["hec_token"]
         self.hec_verify_tls = _truthy(resolved["hec_verify_tls"], True)
         self.hec_ca_file = resolved["hec_ca_file"] or None
+        if urllib.parse.urlparse(self.hec_url).scheme == "http":
+            log(
+                "WARN",
+                f"{self.stanza_name}: HEC receiver {self.account!r} is plain http "
+                f"({self.hec_url}), so its token and every event cross the "
+                "network unencrypted -- use https unless the link is trusted",
+            )
 
         out = HEC(
             self.hec_url,
@@ -302,22 +308,58 @@ class Runner:
         return hashlib.blake2b(key, digest_size=16).hexdigest()
 
     def _state_path(self):
-        return os.path.join(self.checkpoint_dir, f"state-{self.safe_stanza}.json")
+        # '~' can't occur in an old sanitized filename. Preserve existing
+        # paths for ordinary names and keep space for the temporary suffix.
+        name = self.safe_stanza
+        if name != self.stanza_name or len(name) > 200:
+            digest = hashlib.blake2b(self.stanza_name.encode(), digest_size=16).hexdigest()
+            name = f"{name[:160]}~{digest}"
+        return os.path.join(self.checkpoint_dir, f"state-{name}.json")
 
     def _read_state(self, path):
         if self.reset_state:
-            if os.path.exists(path):
-                os.remove(path)
             log(
                 "WARN",
                 f"reset_state was set for {self.stanza_name} -- state discarded; "
                 "set the reset_state param back to 0",
             )
             self.reset_state = False
-        if not os.path.exists(path):
             return None
+        legacy = os.path.join(self.checkpoint_dir, f"state-{self.safe_stanza}.json")
+        if not os.path.exists(path):
+            if path == legacy or not os.path.exists(legacy):
+                return None
+            path = legacy
         with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
+            state = json.load(fh)
+        owner = state.get("stanza")
+        if owner is not None and owner != self.stanza_name:
+            return None
+        keep_seed = (
+            self.safe_stanza != self.stanza_name
+            and not (self.params.get("seed") or "").strip()
+            and (owner is None or state.get("legacy_seed", False))
+        )
+        if (owner is None or keep_seed) and "_" in self.safe_stanza:
+            # Old files carried no owner. An ambiguous cursor could skip
+            # history in either input. A later name collision also ends
+            # compatibility with the old shared default seed.
+            inputs = C.load_merged(_apps_root(), "inputs")
+            names = (
+                key.removeprefix("synthgen://") for key in inputs if key.startswith("synthgen://")
+            )
+            if any(
+                other != self.stanza_name and _safe(other) == self.safe_stanza for other in names
+            ):
+                log("WARN", f"ambiguous legacy checkpoint for {self.stanza_name}, restarting")
+                return None
+        if path != self._state_path():
+            os.replace(path, self._state_path())
+        # Keep the old deterministic draws across an unambiguous migration.
+        if keep_seed:
+            self.seed = self.safe_stanza
+            self._legacy_seed = True
+        return state
 
     @staticmethod
     def _iso(naive):
@@ -333,6 +375,8 @@ class Runner:
     def _write_state(self, path, emitted_through_naive, jobs):
         state = {
             "version": STATE_VERSION,
+            "stanza": self.stanza_name,
+            "legacy_seed": self._legacy_seed,
             # The version 1 hash of the current activity list, so that an
             # engine that only knows version 1 resumes from this file.
             "fingerprint": self._fingerprint(),
@@ -467,18 +511,23 @@ class Runner:
                 env["index"] = self.index_override
         return envs
 
-    def _rate_limit(self, n):
-        now = time.time()
-        if now - self._eps_window_start >= 1.0:
-            self._eps_window_start = now
-            self._eps_window_count = 0
-        if self._eps_window_count + n > self.backfill_max_eps:
-            remaining = 1.0 - (time.time() - self._eps_window_start)
-            if remaining > 0:
-                time.sleep(remaining)
-            self._eps_window_start = time.time()
-            self._eps_window_count = 0
-        self._eps_window_count += n
+    def _send(self, envelopes):
+        """Share each second's allowance across flushes and backfill jobs."""
+        start = 0
+        while start < len(envelopes):
+            now = time.monotonic()
+            if self._eps_window_start is None or now - self._eps_window_start >= 1:
+                self._eps_window_start = now
+                self._eps_window_count = 0
+            available = self.backfill_max_eps - self._eps_window_count
+            if available <= 0:
+                time.sleep(1 - (now - self._eps_window_start))
+                self._eps_window_start = None
+                continue
+            end = min(start + available, start + 500, len(envelopes))
+            self.out.send(envelopes[start:end])
+            self._eps_window_count += end - start
+            start = end
 
     def _emit_range(self, budget, start_naive, end_naive, only=None):
         """Emit every event in [start, end) -- of the activities in `only`,
@@ -509,25 +558,27 @@ class Runner:
                 envs = self.gen.render(planned)
                 self._apply_override(envs)
                 buf.extend(envs)
-                sent += 1
-                budget.sent += 1
+                sent += len(envs)
+                budget.sent += len(envs)
                 last_when = planned.when
-                if len(buf) >= 500:
-                    self._rate_limit(len(buf))
-                    self.out.send(buf)
+                if len(buf) >= min(500, self.backfill_max_eps):
+                    self._send(buf)
                     buf = []
             day += datetime.timedelta(days=1)
         if buf:
-            self._rate_limit(len(buf))
-            self.out.send(buf)
+            self._send(buf)
         return sent, last_when, budget_hit
 
     def _emit_window(self):
+        if self.backfill_max_eps <= 0:
+            raise ValueError("backfill_max_eps must be > 0")
+        path = self._state_path()
+        state = self._read_state(path)
+        self.ensure_config()
+        self.ensure_output()
         now = datetime.datetime.now().astimezone()
         now_naive = now.replace(tzinfo=None)
 
-        path = self._state_path()
-        state = self._read_state(path)
         live_start, jobs = self._resume_from(state, now_naive)
 
         budget = _Budget(self.max_events_per_run, self.max_seconds_per_run)
@@ -539,7 +590,7 @@ class Runner:
             emitted_through = last_when if last_when is not None else live_start
             # The cursor sits on the last second sent, which the next run
             # skips: everything at that second went out with this one.
-            resume = emitted_through + datetime.timedelta(microseconds=1)
+            resume = last_when + datetime.timedelta(microseconds=1) if last_when else live_start
             remaining = now_naive - emitted_through
             log(
                 "INFO",
@@ -565,7 +616,8 @@ class Runner:
             names = ", ".join(sorted(job["activities"]))
             if job_hit:
                 through = job_last if job_last is not None else job["through"]
-                job["through"] = through + datetime.timedelta(microseconds=1)
+                if job_last is not None:
+                    job["through"] = job_last + datetime.timedelta(microseconds=1)
                 remaining_jobs.append(job)
                 log(
                     "INFO",

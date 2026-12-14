@@ -343,41 +343,25 @@ class Fleet(Behaviour):
         if not cohort or cycle <= 0:
             return []
         out = []
-        passes = max(1, 86400 // cycle)
+        midnight = datetime.datetime.combine(day, datetime.time())
+        # Carry the phase across midnight for cycles that do not divide a day.
+        elapsed = (day - datetime.date(1970, 1, 1)).days * DAY_SECONDS
         for host in cohort:
             # Phase each host inside the cycle so the whole estate does not
             # check in on the same second, and keep that phase stable per host.
             phase = int(_u(ctx.seed, identity, host.machinename, "phase") * cycle)
-            for p in range(passes):
-                offset = p * cycle + phase
-                if offset >= 86400:
-                    continue
-                when = datetime.datetime(day.year, day.month, day.day) + datetime.timedelta(
-                    seconds=offset
+            first = (phase - elapsed) % cycle
+            for p, offset in enumerate(range(first, DAY_SECONDS, cycle)):
+                out.append(
+                    PlannedEvent(
+                        midnight + datetime.timedelta(seconds=offset),
+                        identity,
+                        host,
+                        None,
+                        (identity, host.machinename, day.isoformat(), p),
+                        variant="all" if source.all_variants else None,
+                    )
                 )
-                if source.all_variants:
-                    # A services or version snapshot is the whole list, not
-                    # one line of it.
-                    out.append(
-                        PlannedEvent(
-                            when,
-                            identity,
-                            host,
-                            None,
-                            (identity, host.machinename, day.isoformat(), p),
-                            variant="all",
-                        )
-                    )
-                else:
-                    out.append(
-                        PlannedEvent(
-                            when,
-                            identity,
-                            host,
-                            None,
-                            (identity, host.machinename, day.isoformat(), p),
-                        )
-                    )
         return out
 
 

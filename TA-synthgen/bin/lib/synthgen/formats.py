@@ -110,12 +110,12 @@ class FormatSpec:
         self.name = name
         self.app = getattr(stanza, "app", None)
         self.sample = stanza.get("sample")
-        self.sample_app = stanza.get("sample_app", self.app)
-        self.index = stanza.get("index", "main")
+        self.sample_app = stanza.get("sample_app") or self.app
+        self.index = stanza.get("index") or "main"
         self.sourcetype = stanza.get("sourcetype", "eventgen")
-        self.source = stanza.get("source", "synthgen:" + name)
+        self.source = stanza.get("source") or "synthgen:" + name
         self.breaker = stanza.get("breaker")
-        self.sampletype = stanza.get("sampletype", "raw")
+        self.sampletype = stanza.get("sampletype") or "raw"
         self.host = stanza.get("host")
         self.host_authoritative = stanza.get("host_authoritative", "0") == "1"
         self.emit_lines = stanza.get("emit_lines", "0") == "1"

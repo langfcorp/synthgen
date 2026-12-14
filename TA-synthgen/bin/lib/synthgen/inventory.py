@@ -130,7 +130,13 @@ def generate_hosts(
 
     rows = []
     seen = {}
-    subnet_seen = {}
+    # Keep the original starting subnets. When the pools meet, skip slots
+    # already assigned, so growing an inventory never moves an earlier host.
+    capacity = 256 * 240
+    if count > capacity:
+        raise ValueError(f"at most {capacity} hosts fit under IP prefix {ip_prefix}")
+    next_slot = {0: 0, 4: 4 * 240}
+    assigned = set()
 
     for i in range(count):
         host_type = _weighted(type_mix, _rand(seed, "htype", i))
@@ -149,9 +155,12 @@ def generate_hosts(
             name = f"{prefix}-{seen[prefix]:04d}"
             group = 4
 
-        n = subnet_seen.get(group, 0)
-        subnet_seen[group] = n + 1
-        ip = f"{ip_prefix}.{group + n // 240}.{10 + n % 240}"
+        slot = next_slot[group]
+        while slot in assigned:
+            slot = (slot + 1) % capacity
+        assigned.add(slot)
+        next_slot[group] = (slot + 1) % capacity
+        ip = f"{ip_prefix}.{slot // 240}.{10 + slot % 240}"
 
         rows.append([name, ip, host_os, host_type, domain])
 

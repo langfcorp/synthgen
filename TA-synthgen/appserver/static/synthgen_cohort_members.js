@@ -104,6 +104,7 @@ require([
         var spl =
             '| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local\n' +
             '| rex field=title "^(?<kind>cohort|usercohort):' + world + ':(?<name>.+)$"\n' +
+            '| where NOT in(lower(coalesce(disabled,"0")),"1","true","yes","t","on")\n' +
             '| where isnotnull(kind)\n' +
             '| eval rule=coalesce(match, "*")\n' +
             '| table kind, name, rule';

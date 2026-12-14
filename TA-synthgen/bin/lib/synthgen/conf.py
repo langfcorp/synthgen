@@ -126,6 +126,11 @@ KINDS = {
 _OPEN_TAIL = ("activity", "format")
 
 WORLD_KINDS = ("world", "schedule", "lookup", "cohort", "usercohort")
+WORLD_MEMBERS = ("lookup", "cohort", "usercohort")
+
+
+def disabled(stanza):
+    return str(stanza.get("disabled", "")).strip().lower() in ("1", "true", "yes", "t", "on")
 
 
 def kind_of(name):
@@ -166,6 +171,10 @@ def partition(merged):
                 f"is named {_example_for(kind, name)}"
             )
 
+        # A local override can hide a cohort or lookup shipped in default/.
+        # Disabled activities remain available for the activity editor.
+        if kind in WORLD_MEMBERS and disabled(stanza):
+            continue
         if kind == "activity":
             activities[name] = stanza
         elif kind == "format":

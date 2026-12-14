@@ -43,6 +43,12 @@ from synthgen import tabular  # noqa: E402
 from synthgen.runner import _apps_root  # noqa: E402
 
 
+#: Upper bounds on what a search may ask for. The command is readable by every
+#: role, so without them one search could hold a search head's memory.
+MAX_SCALE = 100.0
+MAX_COUNT = 10000
+
+
 @Configuration()
 class SynthgenCommand(GeneratingCommand):
     world = Option(doc="Which [world:<id>] to report on. Default: every one.")
@@ -50,7 +56,10 @@ class SynthgenCommand(GeneratingCommand):
     seed = Option(doc="Draw seed. Must match the input's to reproduce it.")
     scale = Option(doc="Volume multiplier, as the input's `scale` argument.")
     apps = Option(doc="Comma-separated apps to read config from.")
-    count = Option(doc="preview only: how many events to render.", validate=Integer(0))
+    count = Option(
+        doc="preview only: how many events to render.",
+        validate=Integer(0, MAX_COUNT),
+    )
 
     ACCEPTS: ClassVar[dict] = {
         "behaviours": (),
@@ -98,7 +107,15 @@ class SynthgenCommand(GeneratingCommand):
         if "date" in accepted:
             kwargs["date"] = given.get("date")
         if "scale" in accepted:
-            kwargs["scale"] = float(given.get("scale", 1.0))
+            # Every mode that takes scale plans the whole day in memory, and
+            # any role can run this command, so the multiplier is bounded.
+            try:
+                scale = float(given.get("scale", 1.0))
+            except ValueError:
+                raise ValueError(f"scale {given['scale']!r} is not a number") from None
+            if not 0 < scale <= MAX_SCALE:
+                raise ValueError(f"scale must be above 0 and at most {MAX_SCALE:g}")
+            kwargs["scale"] = scale
         if "seed" in accepted:
             kwargs["seed"] = given.get("seed", "synthgen")
         if "apps" in accepted:

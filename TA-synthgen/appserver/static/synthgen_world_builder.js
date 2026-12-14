@@ -19,6 +19,7 @@ require([
     UI.accessibleNames($root);
 
     var state = {defaults: null, worlds: [], lookups: [], apps: []};
+    var loadedMembers = [];
 
     var uiTabs = null;
 
@@ -181,8 +182,7 @@ require([
 
     function scheduleSection() {
         var $s = section('schedule', 'The working day',
-                         'Every box is optional. Empty means the built-in ' +
-                         'default shown in it, and nothing is written for it.');
+                         'Clear a box to restore the built-in default shown in it.');
         var $fields = $('<div class="sg-fields"></div>');
         _.each(state.defaults.schedule_defaults, function (value, key) {
             $fields.append(field('sched.' + key, key, '',
@@ -217,9 +217,9 @@ require([
 
     function cohortsSection() {
         var $s = section('cohorts', 'Cohorts',
-                         'Named, rule-filtered views over the two tables. A ' +
-                         'source draws its machine from one and its acting ' +
-                         'person from another.');
+                         'Device assignment requires a host cohort named endpoints ' +
+                         'and a user cohort named interactive. Use the starter ' +
+                         'cohorts to create both.');
         var $tbody = $('<tbody></tbody>');
         var $table = $('<table class="sg-table"></table>').append(
             '<thead><tr><th>Table</th><th>Name</th><th>Match</th>' +
@@ -345,7 +345,8 @@ require([
 
         var scheduleKeys = _.keys(defaults.schedule_defaults || {});
         var changed = _.filter(scheduleKeys, function (key) {
-            return draft.schedule[key] !== undefined;
+            return draft.schedule[key] !== undefined &&
+                   Number(draft.schedule[key]) !== Number(defaults.schedule_defaults[key]);
         }).length;
 
         var $dl = $('<dl class="sg-review"></dl>')
@@ -387,12 +388,13 @@ require([
                 ' (' + fieldCount + ' field' + (fieldCount === 1 ? '' : 's') + ')'));
         });
 
+        var $result = $('<div class="sg-result"></div>');
         $panel.empty()
             .append($dl)
             .append('<h4>Cohorts</h4>').append($cohorts)
             .append('<h4>Lookups</h4>').append($lookups)
-            .append(actions($panel.find('.sg-result')))
-            .append('<div class="sg-result"></div>');
+            .append(actions($result))
+            .append($result);
     }
 
     function findCohortRow(cohort) {
@@ -477,11 +479,21 @@ require([
             schedule: schedule,
             cohorts: cohorts,
             lookups: lookups,
+            loaded_members: loadedMembers,
             acknowledge_overlay: $root.data('ackOverlay') === val('world')
         };
     }
 
+    function memberNames(world) {
+        return _.map(world.cohorts, function (c) {
+            return c.kind + ':' + world.world + ':' + c.name;
+        }).concat(_.map(world.lookups, function (l) {
+            return 'lookup:' + world.world + ':' + l.name;
+        }));
+    }
+
     function loadWorld(world) {
+        loadedMembers = memberNames(world);
         setVal('world', world.world);
         setVal('hosts', world.hosts);
         setVal('users', world.users);
@@ -615,6 +627,7 @@ require([
         busy($button, true);
         api('POST', 'world', draft)
             .done(function (result) {
+                loadedMembers = memberNames(draft);
                 showCounts(result.cohorts || []);
                 var lines = (result.written || []).slice();
                 if (result.reloaded && result.reloaded.length) {
@@ -638,7 +651,7 @@ require([
                 var errors = failure(jqXHR);
                 message($where, 'error', 'Not saved:', errors);
                 var overlay = _.find(errors, function (error) {
-                    return error.indexOf('layers a local override') !== -1;
+                    return error.indexOf('layers an override') !== -1;
                 });
                 if (overlay) {
                     $root.data('ackOverlay', draft.world);

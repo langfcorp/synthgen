@@ -705,7 +705,10 @@ require([
                 var $free = $('<input type="text" list="sg-time-formats">')
                     .val(token.replacement || '');
                 $free.on('input', function () { $hidden.val($free.val()); });
-                $replWrap.append($free).append($hidden);
+                var $offset = $('<input type="text" data-col="offset" aria-label="Timestamp offset">')
+                    .attr('placeholder', 'Optional offset, e.g. -3d')
+                    .val(token.offset || '');
+                $replWrap.append($free).append($offset).append($hidden);
             } else if (type === 'random' || type === 'rated') {
                 var $free2 = $('<input type="text" list="sg-random-specs">')
                     .val(token.replacement || '');
@@ -1160,7 +1163,8 @@ require([
             tokens.push({
                 token: token,
                 replacementType: (!typeChanged && rawType) ? rawType : read('replacementType'),
-                replacement: read('replacement')
+                replacement: read('replacement'),
+                offset: read('offset')
             });
         });
 

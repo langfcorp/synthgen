@@ -14,6 +14,7 @@ from splunk.persistconn.application import PersistentServerConnectionApplication
 import splunk.rest
 
 from synthgen import setup_api, activity_api
+from synthgen.log import log
 from synthgen.runner import _apps_root
 
 WRITABLE = ("synthgen", "transforms")
@@ -202,13 +203,13 @@ class SetupHandler(PersistentServerConnectionApplication):
         except ValueError as exc:
             return _reply(400, {"errors": [str(exc)]})
         except Exception as exc:
-            return _reply(
-                500,
-                {
-                    "errors": [f"{type(exc).__name__}: {exc}"],
-                    "traceback": traceback.format_exc(),
-                },
+            # The traceback goes to splunkd.log, not the reply: it names
+            # paths and code a caller has no need to see.
+            log(
+                "ERROR",
+                f"synthgen setup {method} {op or '(none)'} failed: {traceback.format_exc()}",
             )
+            return _reply(500, {"errors": [f"{type(exc).__name__}: {exc}"]})
 
     # ------------------------------------------------------------------
     # Writing config

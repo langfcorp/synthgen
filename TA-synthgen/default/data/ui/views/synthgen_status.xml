@@ -57,6 +57,7 @@
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local count=0
 | rex field=title "^(?&lt;kind&gt;[^:]+):"
 | where isnotnull(kind)
+| where NOT (in(kind,"cohort","usercohort","lookup") AND in(lower(coalesce(disabled,"0")),"1","true","yes","t","on"))
 | eval order=case(kind=="world", 1, kind=="schedule", 2, kind=="cohort", 3, kind=="usercohort", 4, kind=="lookup", 5, kind=="activity", 6, kind=="format", 7, true(), 8)
 | stats count by order, kind
 | sort order

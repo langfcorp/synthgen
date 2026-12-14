@@ -111,6 +111,7 @@
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
 | search title="format:*"
 | eval world=mvindex(split(title,":"),1)
+| eval index=if(isnull(index) OR index="", "main", index)
 | stats values(title) as formats, dc(title) as n by world index
 | join type=left world
     [| rest /servicesNS/nobody/TA-synthgen/data/inputs/synthgen splunk_server=local

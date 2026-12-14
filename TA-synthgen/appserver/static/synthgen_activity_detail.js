@@ -25,12 +25,13 @@ var DETAIL_SPL =
         "        first(eval(if(what==\"replacementType\", v, null()))) as rtype,\n" +
         "        first(eval(if(what==\"token\", v, null()))) as pattern\n" +
         "        by idx\n" +
-        "| where isnotnull(rtype)\n" +
+        "| where len(rtype)>0 AND len(pattern)>0\n" +
         "| eval tbl=if(rtype IN (\"file\",\"mvfile\",\"seqfile\"), replace(replace(replacement, \":\\d+$\", \"\"), \"^.*[/\\\\\\\\]\", \"\"), null())\n" +
         "| eval col=if(isnotnull(tbl), tonumber(replace(replacement, \"^.*:\", \"\")), null())\n" +
         "| join type=left tbl\n" +
         "    [| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local\n" +
         "    | rex field=title \"^lookup:__WORLD__:(?<lname>.+)$\"\n" +
+        "    | where NOT in(lower(coalesce(disabled,\"0\")),\"1\",\"true\",\"yes\",\"t\",\"on\")\n" +
         "    | where isnotnull(lname) OR title=\"world:__WORLD__\"\n" +
         "    | eval t=coalesce(mvappend(\"hosts|\".hosts.\"|\".host_fields, \"users|\".users.\"|\".user_fields),\"lookup: \".lname.\"|\".file.\"|\".fields)\n" +
         "    | mvexpand t\n" +

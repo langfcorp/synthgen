@@ -27,6 +27,15 @@ import urllib.error
 import urllib.request
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect. urllib would otherwise follow one and carry the
+    Authorization header (the HEC token) to wherever it points, another host
+    or a plain-http URL included. A redirect surfaces as an HTTPError."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class HEC:
     def __init__(self, url, token, verify=True, batch=500, timeout=30, log=None, cafile=None):
         self.url = url.rstrip("/") + "/services/collector/event"
@@ -39,6 +48,9 @@ class HEC:
         if not verify:
             self._ctx.check_hostname = False
             self._ctx.verify_mode = ssl.CERT_NONE
+        self._opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=self._ctx), _NoRedirect()
+        )
         self.sent = 0
         self.failed = 0
 
@@ -49,7 +61,7 @@ class HEC:
         req = urllib.request.Request(
             self.health_url, headers={"Authorization": "Splunk " + self.token}
         )
-        with urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx) as resp:
+        with self._opener.open(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def send(self, envelopes):
@@ -78,12 +90,21 @@ class HEC:
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx) as resp:
+                with self._opener.open(req, timeout=self.timeout) as resp:
                     resp.read()
                 self.sent += count
                 return
             except (urllib.error.HTTPError, urllib.error.URLError, OSError) as exc:
                 status = getattr(exc, "code", None)
+                if status is not None and 300 <= status < 400:
+                    self.failed += count
+                    self.log(
+                        f"HEC answered {status} with a redirect to "
+                        f"{exc.headers.get('Location', '?')}; not followed, so the "
+                        "token stays with this receiver. Point hec_url at the "
+                        "final address."
+                    )
+                    return
                 if status == 400:
                     detail = ""
                     try:
@@ -91,10 +112,10 @@ class HEC:
                     except Exception:
                         pass
                     self.failed += count
-                    self.log(f"HEC rejected {count} events: {detail}")
-                    return
+                    raise RuntimeError(f"HEC rejected {count} events: {detail}") from exc
+                if attempt == 4:
+                    self.failed += count
+                    raise RuntimeError(f"HEC gave up on {count} events: {exc}") from exc
                 wait = min(30, 2**attempt)
                 self.log(f"HEC post failed ({exc}), retry in {wait}s")
                 time.sleep(wait)
-        self.failed += count
-        self.log(f"HEC post gave up on {count} events")

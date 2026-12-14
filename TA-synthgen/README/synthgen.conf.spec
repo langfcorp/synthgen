@@ -127,8 +127,11 @@ weekend_start_sd = <number>
 * Default: 1.4
 
 [cohort:<id>:<name>]
-* Names a set of hosts within world `<id>`, for a
-* an activity's `cohort = <name>` to select.
+* Names a set of hosts for an activity's `cohort = <name>` to select.
+* Each world requires an endpoints cohort for device assignment.
+
+disabled = <boolean>
+* Set to 1 to hide this cohort, including a shipped definition. Default: 0.
 
 match = <string>
 * An OR of AND-groups: split on ` or `, then each part on
@@ -150,8 +153,11 @@ description = <string>
 * human to read.
 
 [usercohort:<id>:<name>]
-* Names a set of users within world `<id>`, for a
-* an activity's `users = <name>` to select.
+* Names a set of users for an activity's `users = <name>` to select.
+* Each world requires an interactive user cohort for device assignment.
+
+disabled = <boolean>
+* Set to 1 to hide this user cohort, including a shipped definition. Default: 0.
 
 match = <string>
 * An OR of AND-groups: split on ` or `, then each part on
@@ -176,6 +182,9 @@ description = <string>
 * A named table within world `<id>`, for a `file`/`mvfile`/
 * `seqfile` token binding to resolve against by basename,
 * instead of against the world's own host or user table.
+
+disabled = <boolean>
+* Set to 1 to hide this lookup, including a shipped definition. Default: 0.
 
 file = <string>
 * Path to the lookup's CSV, relative to the app that defines
@@ -233,6 +242,7 @@ disabled = <boolean>
 * Disable just this activity without disabling the whole world's input.
 
 identity = <string>
+* Must be unique among enabled activities in the same world.
 * Overrides the hash input every timing and content draw for this activity
 * uses, and the key every emitted event's dedup/backfill state carries.
 * Defaults to the `<name>` segment of the stanza name -- everything after
@@ -326,7 +336,7 @@ cohort = <string>
 cohort = <string>
 * which world cohort of hosts checks in (default: hosts)
 
-cycle = <number>
+cycle = <positive integer>
 * seconds between one host's check-ins (default: 1800)
 
 all_variants = <boolean>
@@ -386,7 +396,7 @@ cohort = <string>
 users = <string>
 * which world cohort of people to iterate when `cohort` is not set (default: interactive)
 
-per_pass = <number>
+per_pass = <positive integer>
 * how many events per target inside the window, before ctx.scale (default: 1)
 
 all_variants = <boolean>
@@ -416,7 +426,7 @@ sample_app = <string>
 
 index = <string>
 * Index events in this format are sent to, unless overridden by the
-* input's `index_override`.
+* input's `index_override`. Default: main.
 
 sourcetype = <string>
 * Sourcetype stamped on events in this format.

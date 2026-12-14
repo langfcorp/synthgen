@@ -345,6 +345,7 @@
         <search>
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
 | rex field=title "^(?&lt;kind_raw&gt;cohort|usercohort):$world$:(?&lt;name&gt;.+)$"
+| where NOT in(lower(coalesce(disabled,"0")),"1","true","yes","t","on")
 | where isnotnull(kind_raw)
 | eval kind=if(kind_raw=="cohort", "host cohort", "user cohort")
 | eval rule=coalesce(match, "*")
@@ -394,6 +395,7 @@
         <search>
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
 | rex field=title "^(?&lt;kind&gt;cohort|usercohort):$world$:(?&lt;name&gt;.+)$"
+| where NOT in(lower(coalesce(disabled,"0")),"1","true","yes","t","on")
 | where isnotnull(kind)
 | sort name
 | table name</query>
@@ -427,8 +429,10 @@
     [| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
     | search title="format:*"
     | rename title as format, description as format_description
+    | eval index=if(isnull(index) OR index="", "main", index), source=if(isnull(source) OR source="", "synthgen:".format, source)
     | table format, format_description, sample, index, sourcetype, source, host_authoritative]
-| eval identity=coalesce(identity, replace(title, "^[^:]+:[^:]+:", ""))
+| eval identity=if(isnull(identity) OR identity="", replace(title, "^[^:]+:[^:]+:", ""), identity)
+| eval label=if(isnull(label) OR label="", identity, label)
 | join type=left identity
     [| synthgen volume world="$world$"
     | rename activity as identity
@@ -547,7 +551,8 @@
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
 | search title="format:$world$:*"
 | rename title as format, eai:acl.app as app
-| eval sample_app=coalesce(sample_app, app)
+| eval sample_app=if(isnull(sample_app) OR sample_app="", app, sample_app)
+| eval index=if(isnull(index) OR index="", "main", index), source=if(isnull(source) OR source="", "synthgen:".format, source)
 | table format, app, sample_app, sample, sourcetype, index, source, description
 | join type=left format
     [| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
@@ -617,6 +622,7 @@
         <search>
           <query>| rest /servicesNS/nobody/TA-synthgen/configs/conf-synthgen splunk_server=local
 | rex field=title "^lookup:$world$:(?&lt;name&gt;.+)$"
+| where NOT in(lower(coalesce(disabled,"0")),"1","true","yes","t","on")
 | where isnotnull(name)
 | eval table=replace(file, "^.*/", "")
 | eval _mv=split(fields, ",")

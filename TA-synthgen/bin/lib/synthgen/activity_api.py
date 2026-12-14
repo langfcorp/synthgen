@@ -14,7 +14,7 @@ from collections import OrderedDict
 from . import behaviours, conf
 from . import setup_api
 from .formats import REPLACEMENT_TYPES, TIMESTAMP_TYPES, _split_file_col, parse_offset
-from .catalogue import _truthy
+from .catalogue import _burst, _float, _positive_int, _truthy, activity_identity
 from .render import _random_value, load_template, split_events
 from .world import (
     HOST_KINDS,
@@ -62,11 +62,12 @@ _TYPES = {
     "always_on": "<boolean>",
     "floor": "<number>",
     "host_from_user": "<boolean>",
-    "cycle": "<number>",
+    "cycle": "<integer>",
     "all_variants": "<boolean>",
     "start": "<number>",
     "end": "<number>",
-    "per_pass": "<number>",
+    "per_pass": "<integer>",
+    "chance": "<number>",
     "drift": "<number>",
     "drift_hosts": "<number>",
 }
@@ -122,12 +123,23 @@ def list_samples(apps_root):
     return out
 
 
-def read_sample(apps_root, app, file):
+def _sample_path(apps_root, app, file, what):
+    """The path of `<app>/samples/<file>`, refusing any app or file name from
+    a request that would reach outside that directory."""
     app = setup_api._clean(app)
     file = setup_api._clean(file)
     if not app or not file:
-        raise ValueError("sample: app and file are both required")
-    path = os.path.join(apps_root, app, "samples", file)
+        raise ValueError(f"{what}: app and file are both required")
+    app = setup_api.checked_app(app)
+    path = setup_api.confined_path(os.path.join(apps_root, app, "samples"), file)
+    if path is None:
+        raise ValueError(f"{what}: {file!r} is not a file in {app}/samples")
+    return path
+
+
+def read_sample(apps_root, app, file):
+    path = _sample_path(apps_root, app, file, "sample")
+    app, file = setup_api._clean(app), setup_api._clean(file)
     if not os.path.isfile(path):
         raise ValueError(f"sample {app}/{file} does not exist (looked in {path})")
     size = os.path.getsize(path)
@@ -203,7 +215,7 @@ def split_preview(apps_root, draft):
         file = setup_api._clean(draft.get("file"))
         if not app or not file:
             raise ValueError("split_preview: need either `text`, or `app` and `file`")
-        path = os.path.join(apps_root, app, "samples", file)
+        path = _sample_path(apps_root, app, file, "split_preview")
         if not os.path.isfile(path):
             raise ValueError(f"sample {app}/{file} does not exist (looked in {path})")
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -261,6 +273,8 @@ def _parse_tokens(stanza):
     out = []
     for n in sorted(grouped):
         t = grouped[n]
+        if not t.get("token"):
+            continue
         raw_type = t.get("replacementType", "")
         out.append(
             {
@@ -284,7 +298,7 @@ def _sample_app_of(formats_conf, format_name):
     stanza = (formats_conf or {}).get(format_name)
     if stanza is None:
         return ""
-    return stanza.get("sample_app", stanza.app)
+    return stanza.get("sample_app") or stanza.app
 
 
 def describe_catalogue(apps_root, world=None, apps=None):
@@ -300,8 +314,10 @@ def describe_catalogue(apps_root, world=None, apps=None):
             continue
         scoped = conf.strip_kind(name)
         activity_suffix = scoped.split(":", 1)[1] if ":" in scoped else scoped
-        identity = stanza.get("identity") or activity_suffix
-        params = OrderedDict((k, v) for k, v in stanza.items() if k not in _SHARED_ACTIVITY_KEYS)
+        identity = activity_identity(name, stanza)
+        params = OrderedDict(
+            (k, v) for k, v in stanza.items() if k not in _SHARED_ACTIVITY_KEYS and v != ""
+        )
         activities.append(
             {
                 "stanza": name,
@@ -312,7 +328,7 @@ def describe_catalogue(apps_root, world=None, apps=None):
                 "sample": _sample_of(formats_conf, stanza.get("format", "")),
                 "sample_app": _sample_app_of(formats_conf, stanza.get("format", "")),
                 "format": stanza.get("format", ""),
-                "label": stanza.get("label", identity),
+                "label": stanza.get("label") or identity,
                 "identity": identity,
                 "only": stanza.get("only", ""),
                 "disabled": _truthy(stanza.get("disabled", "0")),
@@ -336,7 +352,7 @@ def describe_catalogue(apps_root, world=None, apps=None):
                 "host_authoritative": _truthy(stanza.get("host_authoritative", "0")),
                 "breaker": stanza.get("breaker", ""),
                 "sample": stanza.get("sample", ""),
-                "sample_app": stanza.get("sample_app", stanza.app),
+                "sample_app": stanza.get("sample_app") or stanza.app,
                 "sampletype": stanza.get("sampletype", ""),
                 "emit_lines": _truthy(stanza.get("emit_lines", "0")),
                 "description": stanza.get("description", ""),
@@ -618,13 +634,13 @@ def _check_token(n, raw, file_map):
     return "ok", ""
 
 
-def validate_activity(apps_root, draft, apps=None):
+def validate_activity(apps_root, draft, apps=None, *, configuration=None):
     draft = draft or {}
     errors = []
     warnings = []
     app = setup_api.target_app(apps_root, draft)
 
-    world_conf, activities_conf, formats_conf = conf.load_synthgen(apps_root, apps)
+    world_conf, activities_conf, formats_conf = configuration or conf.load_synthgen(apps_root, apps)
     known_worlds = [w[0] for w in list_worlds(world_conf)]
     world_id = setup_api._clean(draft.get("world"))
     world_stanza = None
@@ -667,6 +683,19 @@ def validate_activity(apps_root, draft, apps=None):
             app,
             draft,
         )
+        if not _truthy(draft.get("disabled")):
+            identity = setup_api._clean(draft.get("identity")) or activity_id
+            for other, settings in activities_conf.items():
+                if other == stanza or _truthy(settings.get("disabled")):
+                    continue
+                if (
+                    _resolve_world(other, settings, known_worlds) == world_id
+                    and activity_identity(other, settings) == identity
+                ):
+                    errors.append(
+                        f"duplicate activity identity {identity!r} in world {world_id!r}: "
+                        f"[{other}] and [{stanza}]"
+                    )
 
     behaviours.load_plugins(apps_root)
 
@@ -697,11 +726,23 @@ def validate_activity(apps_root, draft, apps=None):
             if value == "":
                 continue
             key_type = _type_for(key)
-            if key_type == "<number>":
+            if key == "burst":
                 try:
-                    float(value)
+                    _burst(value)
                 except ValueError:
-                    errors.append(f"params: {key} = {value!r} is not a number")
+                    errors.append(f"params: burst = {value!r} must be positive integers min,max")
+            elif key_type == "<integer>":
+                try:
+                    _positive_int(value)
+                except ValueError:
+                    errors.append(f"params: {key} = {value!r} must be a positive integer")
+            elif key_type == "<number>":
+                try:
+                    number = _float(value, 0.0)
+                    if key == "chance" and not 0 <= number <= 1:
+                        errors.append(f"params: chance = {value!r} must be between 0 and 1")
+                except ValueError:
+                    errors.append(f"params: {key} = {value!r} is not a finite number")
             elif key_type == "<boolean>":
                 if value.strip().lower() not in _BOOL_STRINGS:
                     errors.append(
@@ -872,7 +913,7 @@ def _activity_stanza_kv(draft, result, behaviour_obj):
     only = setup_api._clean(draft.get("only"))
     if only:
         kv["only"] = only
-    if draft.get("disabled"):
+    if _truthy(draft.get("disabled")):
         kv["disabled"] = "1"
     if behaviour_obj is not None:
         params = draft.get("params") or {}
@@ -923,9 +964,19 @@ def _format_stanza_kv(draft, app=None):
     return kv
 
 
+def _clear_removed_keys(values, previous, managed, defaults):
+    # Splunk patches a stanza. Omitted keys, including lower-layer defaults,
+    # would still be effective after saving the form.
+    for key in previous:
+        if key in managed and key not in values:
+            values[key] = defaults.get(key, "")
+
+
 def plan_activity_write(apps_root, draft, apps=None):
     draft = draft or {}
-    result = validate_activity(apps_root, draft, apps)
+    configuration = conf.load_synthgen(apps_root, apps)
+    _, activities, formats = configuration
+    result = validate_activity(apps_root, draft, apps, configuration=configuration)
     if result["errors"]:
         result["conf"] = OrderedDict()
         return result
@@ -933,9 +984,39 @@ def plan_activity_write(apps_root, draft, apps=None):
     behaviour_obj = behaviours.get(setup_api._clean(draft.get("behaviour")))
     format_ref = setup_api._clean(draft.get("format_ref"))
 
-    stanzas = OrderedDict(((result["stanza"], _activity_stanza_kv(draft, result, behaviour_obj)),))
+    activity = _activity_stanza_kv(draft, result, behaviour_obj)
+    previous = activities.get(result["stanza"], {})
+    managed = set(_SHARED_ACTIVITY_KEYS)
+    managed.update(dict(behaviour_obj.params))
+    if previous.get("behaviour") and previous["behaviour"] != activity["behaviour"]:
+        try:
+            managed.update(dict(behaviours.get(previous["behaviour"]).params))
+        except KeyError:
+            pass  # Preserve custom keys from plugins that are no longer installed.
+    _clear_removed_keys(activity, previous, managed, {"disabled": "0", "host_from_user": "1"})
+    stanzas = OrderedDict(((result["stanza"], activity),))
     if not format_ref:
-        stanzas[result["format_stanza"]] = _format_stanza_kv(draft, result["app"])
+        fmt = _format_stanza_kv(draft, result["app"])
+        previous = formats.get(result["format_stanza"], {})
+        managed = {
+            "sample_app",
+            "description",
+            "index",
+            "source",
+            "host",
+            "host_authoritative",
+            "breaker",
+            "sampletype",
+            "emit_lines",
+        }
+        managed.update(key for key in previous if _TOKEN_KEY.match(key))
+        _clear_removed_keys(
+            fmt,
+            previous,
+            managed,
+            {"host_authoritative": "0", "emit_lines": "0", "sampletype": "raw"},
+        )
+        stanzas[result["format_stanza"]] = fmt
 
     conf_out = OrderedDict(((conf.CONF_NAME, stanzas),))
 

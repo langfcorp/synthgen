@@ -18,6 +18,7 @@
 Authored by Claude.
 """
 
+import math
 import os
 import re
 
@@ -31,11 +32,28 @@ def _truthy(value):
 
 
 def _float(value, default):
-    return float(value) if value not in (None, "") else default
+    number = float(value) if value not in (None, "") else default
+    if not math.isfinite(number):
+        raise ValueError(f"expected a finite number, got {value!r}")
+    return number
 
 
-def _int(value, default):
-    return int(value) if value not in (None, "") else default
+def _positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise ValueError(f"expected a positive integer, got {value!r}")
+    return number
+
+
+def _burst(value):
+    low, high = map(_positive_int, value.split(","))
+    if low > high:
+        raise ValueError(f"burst minimum exceeds maximum in {value!r}")
+    return low, high
+
+
+def activity_identity(name, stanza):
+    return stanza.get("identity") or strip_kind(name).split(":", 1)[-1]
 
 
 class Activity:
@@ -51,24 +69,24 @@ class Activity:
         self.sample = None
         self.format = None
         self.disabled = _truthy(stanza.get("disabled", "0"))
-        self.label = stanza.get("label", identity)
+        self.label = stanza.get("label") or identity
 
         self.edge = stanza.get("edge")
         self.host_kind = stanza.get("host_kind")
         self.users = stanza.get("users")
         self.cohort = stanza.get("cohort")
         burst = stanza.get("burst")
-        self.burst = tuple(int(x) for x in burst.split(",")) if burst else None
+        self.burst = _burst(burst) if burst else None
         self.only = stanza.get("only")
         self.per_user_hour = _float(stanza.get("per_user_hour"), 1.0)
         self.always_on = _truthy(stanza.get("always_on", "0"))
         self.floor = _float(stanza.get("floor"), 0.0)
         self.host_from_user = _truthy(stanza.get("host_from_user", "1"))
-        self.cycle = _int(stanza.get("cycle"), 1800)
+        self.cycle = _positive_int(stanza.get("cycle") or "1800")
         self.all_variants = _truthy(stanza.get("all_variants", "0"))
         self.start = _float(stanza.get("start"), 1.0)
         self.end = _float(stanza.get("end"), 4.0)
-        self.per_pass = _int(stanza.get("per_pass"), 1)
+        self.per_pass = _positive_int(stanza.get("per_pass") or "1")
 
         # derived: the activity this one follows. `parent` is the stanza
         # name as written; `parent_activity`, `parent_only` (compiled) and
@@ -91,6 +109,7 @@ class Activity:
 def load_catalogue(activities_conf, specs, apps_root, log, world_id, known_worlds):
     catalogue = []
     template_cache = {}
+    identities = {}
 
     for name, stanza in activities_conf.items():
         if _truthy(stanza.get("disabled", "0")):
@@ -130,7 +149,7 @@ def load_catalogue(activities_conf, specs, apps_root, log, world_id, known_world
         if resolved_world != world_id:
             continue
 
-        identity = stanza.get("identity") or scoped.split(":", 1)[1]
+        identity = activity_identity(name, stanza)
         app = stanza.app
 
         format_name = stanza.get("format")
@@ -153,10 +172,15 @@ def load_catalogue(activities_conf, specs, apps_root, log, world_id, known_world
             template_cache[cache_key] = load_template(sample_path, spec.breaker, spec.sampletype)
         events = template_cache[cache_key]
 
-        only = stanza.get("only")
-        if only:
-            pattern = re.compile(only)
-            events = [e for e in events if pattern.search(e)]
+        try:
+            activity = Activity(name, identity, app, stanza)
+            only = stanza.get("only")
+            if only:
+                pattern = re.compile(only)
+                events = [e for e in events if pattern.search(e)]
+        except (ValueError, re.error) as exc:
+            log("WARN", "skipping", name, f"(invalid activity settings: {exc})")
+            continue
         if not events:
             log(
                 "skipping",
@@ -165,7 +189,12 @@ def load_catalogue(activities_conf, specs, apps_root, log, world_id, known_world
             )
             continue
 
-        activity = Activity(name, identity, app, stanza)
+        if identity in identities:
+            raise ValueError(
+                f"duplicate activity identity {identity!r} in world {world_id!r}: "
+                f"[{identities[identity]}] and [{name}]"
+            )
+        identities[identity] = name
         activity.world = resolved_world
         activity.format = spec
         activity.sample = spec.sample

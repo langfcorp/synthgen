@@ -156,6 +156,17 @@ def _validate_scoping(world_conf):
         )
 
 
+def cohort_errors(world_id, hosts, users):
+    for kind, names, required in (
+        ("cohort", hosts, "endpoints"),
+        ("usercohort", users, "interactive"),
+    ):
+        if required not in names:
+            yield f"[{kind}:{world_id}:{required}] is required for device assignment"
+    for name in sorted(set(hosts).intersection(users)):
+        yield f"cohort and usercohort cannot share the name {name!r} in world {world_id!r}"
+
+
 def list_worlds(world_conf):
     _validate_scoping(world_conf)
     out = []
@@ -349,6 +360,10 @@ class World:
                 host_defs[stanza_name[len(cohort_prefix) :]] = stanza.get("match", "*")
             elif stanza_name.startswith(usercohort_prefix):
                 user_defs[stanza_name[len(usercohort_prefix) :]] = stanza.get("match", "*")
+
+        errors = list(cohort_errors(world_id, host_defs, user_defs))
+        if errors:
+            raise ValueError(", ".join(errors))
 
         host_resolver = _CohortResolver(host_defs, self.hosts)
         user_resolver = _CohortResolver(user_defs, self.users)

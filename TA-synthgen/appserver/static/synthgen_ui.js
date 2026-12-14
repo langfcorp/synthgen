@@ -81,7 +81,9 @@ define(['jquery', 'underscore'], function ($, _) {
             return null;
         }
         var tipId = 'sg-help-' + (++uid);
-        return $('<span class="sg-help" tabindex="0" role="button" aria-label="Help"></span>')
+        // role=img, not button: there is nothing to activate, focus alone
+        // shows the tip, which the control also gets as its description.
+        return $('<span class="sg-help" tabindex="0" role="img" aria-label="Help"></span>')
             .attr('aria-describedby', tipId)
             .append($('<span class="sg-help-icon" aria-hidden="true"></span>').text('?'))
             .append($('<span class="sg-help-text" role="tooltip"></span>')
@@ -110,6 +112,15 @@ define(['jquery', 'underscore'], function ($, _) {
         var id = $control.attr('id') || ('sg-control-' + (++uid));
         $control.attr('id', id);
         $label.attr('for', id);
+        // The help icon sits inside the label, so the label's own name would
+        // end in "Help". Name the control from the label's text alone.
+        var $help = $label.find('.sg-help');
+        if ($help.length && !$control.attr('aria-label')) {
+            var name = $.trim($label.clone().find('.sg-help').remove().end().text());
+            if (name) {
+                $control.attr('aria-label', name);
+            }
+        }
         var tipId = $label.find('.sg-help-text').attr('id');
         if (tipId && !$control.attr('aria-describedby')) {
             $control.attr('aria-describedby', tipId);
@@ -139,6 +150,12 @@ define(['jquery', 'underscore'], function ($, _) {
             });
         }
         run();
+        // A label with for= hands every click inside it to its control, so
+        // without this a click on the help icon would toggle a checkbox, or
+        // move focus into the input and close the tip it was meant to open.
+        $root.on('click', 'label .sg-help', function (e) {
+            e.preventDefault();
+        });
         if (window.MutationObserver) {
             new window.MutationObserver(function () {
                 if (!pending) {

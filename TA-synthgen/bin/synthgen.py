@@ -22,9 +22,11 @@ the spec and never actually runs anything.
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+_BIN = os.path.dirname(os.path.abspath(__file__))
+# The engine lives under bin/lib, UCC vendors solnlib under the app's lib.
+sys.path[:0] = [os.path.join(_BIN, "lib"), os.path.join(os.path.dirname(_BIN), "lib")]
 
-from synthgen.modinput import main
+from synthgen.modinput import main  # noqa: E402
 
 
 if __name__ == "__main__":

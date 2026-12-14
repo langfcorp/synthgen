@@ -4,7 +4,7 @@ Authored by Claude.
 """
 
 import csv
-import io
+import math
 import os
 import re
 from collections import OrderedDict
@@ -21,6 +21,7 @@ from .world import (
     Host,
     HOST_KINDS,
     User,
+    cohort_errors,
     list_worlds,
 )
 
@@ -34,6 +35,9 @@ REPLACEMENT_TYPE_ALIASES = {
 REPLACEMENT_TYPES_OFFERED = tuple(t for t in REPLACEMENT_TYPES if t not in REPLACEMENT_TYPE_ALIASES)
 
 DEFAULT_APP = "TA-synthgen"
+
+#: Most hosts, or people, one generate_inventory call writes.
+INVENTORY_MAX = 100000
 
 RESERVED_APPS = frozenset(
     (
@@ -153,21 +157,36 @@ def _csv_shape(path):
     on one and 3.11 onwards parses straight through it, and Splunk ships both
     interpreters, so leaving it to the csv module would make the same file
     appear or vanish depending on which one ran the handler."""
+    header = None
+    columns = 0
+    count = 0
     try:
         with open(path, newline="", encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        if "\x00" in text:
-            return None
-        rows = [r for r in csv.reader(io.StringIO(text, newline="")) if r]
-    except (OSError, csv.Error):
+            for row in csv.reader(_refuse_nul(fh)):
+                if not row:
+                    continue
+                if header is None:
+                    header = [c.strip() for c in row]
+                columns = max(columns, len(row))
+                count += 1
+    except (OSError, csv.Error, _NulByte):
         return None
-    if not rows:
+    if header is None:
         return {"header": [], "columns": 0, "rows": 0}
-    return {
-        "header": [c.strip() for c in rows[0]],
-        "columns": max(len(r) for r in rows),
-        "rows": len(rows) - 1,
-    }
+    return {"header": header, "columns": columns, "rows": count - 1}
+
+
+class _NulByte(ValueError):
+    pass
+
+
+def _refuse_nul(lines):
+    """Pass lines through to the csv reader, stopping at the first NUL byte,
+    so the file is streamed rather than read whole before parsing."""
+    for line in lines:
+        if "\x00" in line:
+            raise _NulByte()
+        yield line
 
 
 def list_lookups(apps_root):
@@ -297,6 +316,31 @@ def _clean(value):
     return (value or "").strip() if isinstance(value, str) else value
 
 
+def confined_path(base, rel):
+    """`rel` joined onto `base`, or None when it would land outside `base`.
+
+    Paths here come from requests and drafts, so `../` and absolute paths
+    (which os.path.join lets replace `base` outright) are refused, as is a
+    symlink that resolves out of `base`. Returns the joined path, not the
+    resolved one, so messages keep showing what the caller named."""
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel):
+        return None
+    path = os.path.join(base, rel)
+    real_base = os.path.realpath(base)
+    if os.path.commonpath([real_base, os.path.realpath(path)]) != real_base:
+        return None
+    return path
+
+
+def checked_app(app):
+    """An app name from a request, refused unless it is a plain directory
+    name: no separators, no `..`, nothing that could step out of apps/."""
+    app = _clean(app)
+    if not app or not _APP_NAME.match(app):
+        raise ValueError(f"app {app!r} is not a usable app name")
+    return app
+
+
 def _check_table(errors, warnings, apps_root, app, role, spec, fields_spec):
     label = f"{role} table"
     if not spec:
@@ -316,6 +360,9 @@ def _check_table(errors, warnings, apps_root, app, role, spec, fields_spec):
         errors.append(
             "{}: duplicate column name in {}_fields ({})".format(label, role[:-1], ", ".join(names))
         )
+    required = "machinename" if role == "hosts" else "user_id"
+    if required not in names:
+        errors.append(f"{label}: {role[:-1]}_fields must include {required}")
 
     if not os.path.isdir(os.path.join(apps_root, app)):
         errors.append(
@@ -326,7 +373,10 @@ def _check_table(errors, warnings, apps_root, app, role, spec, fields_spec):
         )
         return [], fields
 
-    path = os.path.join(apps_root, app, spec)
+    path = confined_path(os.path.join(apps_root, app), spec)
+    if path is None:
+        errors.append(f"{label}: {spec} is not a path inside the app {app}")
+        return [], fields
     if not os.path.isfile(path):
         errors.append(f"{label}: {spec} does not exist (looked in {path})")
         return [], fields
@@ -378,7 +428,9 @@ def _check_schedule(errors, draft):
         except (TypeError, ValueError):
             errors.append(f"schedule: {key} = {value!r} is not a {type(default).__name__}")
             continue
-        if coerced != default:
+        if isinstance(coerced, float) and not math.isfinite(coerced):
+            errors.append(f"schedule: {key} must be finite")
+        elif coerced != default:
             out[key] = value
     return out
 
@@ -426,6 +478,13 @@ def _check_cohorts(errors, warnings, draft, host_rows, host_fields, user_rows, u
         seen[(kind, name)] = match
         cleaned.append({"kind": kind, "name": name, "match": match, "description": description})
 
+    errors.extend(
+        cohort_errors(
+            _clean(draft.get("world")),
+            {name for kind, name in seen if kind == "cohort"},
+            {name for kind, name in seen if kind == "usercohort"},
+        )
+    )
     for kind, rows, fields in (
         ("cohort", host_rows, host_fields),
         ("usercohort", user_rows, user_fields),
@@ -506,7 +565,10 @@ def _check_lookups(errors, warnings, apps_root, app_name, draft):
             )
             continue
 
-        path = os.path.join(apps_root, app_name, file_spec)
+        path = confined_path(os.path.join(apps_root, app_name), file_spec)
+        if path is None:
+            errors.append(f"{label}: {file_spec} is not a path inside the app {app_name}")
+            continue
         if not os.path.isfile(path):
             errors.append(f"{label}: {file_spec} does not exist (looked in {path})")
             continue
@@ -550,7 +612,7 @@ def _check_lookups(errors, warnings, apps_root, app_name, draft):
     return cleaned
 
 
-def validate(apps_root, draft, apps=None):
+def validate(apps_root, draft, apps=None, *, world_conf=None):
     errors = []
     warnings = []
     app_name = target_app(apps_root, draft)
@@ -566,7 +628,8 @@ def validate(apps_root, draft, apps=None):
         )
 
     if world_id and _WORLD_ID.match(world_id):
-        world_conf, _, _ = conf.load_synthgen(apps_root, apps)
+        if world_conf is None:
+            world_conf, _, _ = conf.load_synthgen(apps_root, apps)
         for existing_id, owner, _stanza in list_worlds(world_conf):
             if existing_id != world_id or owner == app_name:
                 continue
@@ -617,7 +680,9 @@ def validate(apps_root, draft, apps=None):
 
 
 def plan_write(apps_root, draft, apps=None):
-    result = validate(apps_root, draft, apps)
+    merged = conf.load_merged(apps_root, conf.CONF_NAME, apps)
+    world_conf, activities_conf, _ = conf.partition(merged)
+    result = validate(apps_root, draft, apps, world_conf=world_conf)
     if result["errors"]:
         result["conf"] = {}
         return result
@@ -635,8 +700,17 @@ def plan_write(apps_root, draft, apps=None):
             ("user_fields", _clean(draft.get("user_fields"))),
         )
     )
-    if result["schedule"]:
-        world_stanzas["schedule:" + world_id] = OrderedDict(result["schedule"])
+    schedule_name = "schedule:" + world_id
+    schedule = OrderedDict(result["schedule"])
+    if "schedule" in draft:
+        # A blank box restores the built-in value even if another layer
+        # supplied the old value. Splunk leaves omitted keys untouched.
+        old_schedule = world_conf.get(schedule_name, {})
+        for key, default in _SCHEDULE_DEFAULTS.items():
+            if key in old_schedule and old_schedule[key] != str(default):
+                schedule.setdefault(key, str(default))
+    if schedule:
+        world_stanzas[schedule_name] = schedule
     for cohort in result["cohorts"]:
         stanza = OrderedDict((("match", cohort["match"]),))
         if cohort["description"]:
@@ -647,6 +721,58 @@ def plan_write(apps_root, draft, apps=None):
         if lookup["description"]:
             lookup_stanza["description"] = lookup["description"]
         world_stanzas["lookup:{}:{}".format(world_id, lookup["name"])] = lookup_stanza
+
+    # A shipped definition cannot be deleted through configs/conf-synthgen.
+    # Disable removed rows locally and explicitly re-enable them on re-add.
+    # The browser sends the names it loaded so a concurrent addition survives.
+    loaded = draft.get("loaded_members")
+    for name, previous in merged.items():
+        kind = conf.kind_of(name)
+        if kind not in conf.WORLD_MEMBERS or name.split(":", 2)[1] != world_id:
+            continue
+        if name in world_stanzas:
+            if conf.disabled(previous):
+                world_stanzas[name]["disabled"] = "0"
+            if previous.get("description"):
+                world_stanzas[name].setdefault("description", "")
+        elif (
+            previous.app == result["app"]
+            and not conf.disabled(previous)
+            and ("lookups" if kind == "lookup" else "cohorts") in draft
+            and (loaded is None or name in loaded)
+        ):
+            world_stanzas[name] = {"disabled": "1"}
+
+    # Disabling a cohort an enabled activity still selects would stop that
+    # activity's events on the next run without any error, so refuse it.
+    removed = {kind: set() for kind in COHORT_KINDS}
+    for name, values in world_stanzas.items():
+        if conf.kind_of(name) in COHORT_KINDS and values.get("disabled") == "1":
+            removed[conf.kind_of(name)].add(name.split(":", 2)[2])
+    if any(removed.values()):
+        known = [w[0] for w in list_worlds(world_conf)]
+        for name, activity in activities_conf.items():
+            if conf.disabled(activity):
+                continue
+            prefix = conf.strip_kind(name).split(":", 1)[0]
+            owner = (activity.get("world") or "").strip() or (
+                prefix if prefix in known else (known[0] if len(known) == 1 else "")
+            )
+            if owner != world_id:
+                continue
+            for key, names, kind in (
+                ("cohort", removed["cohort"], "cohort"),
+                ("users", removed["usercohort"], "usercohort"),
+            ):
+                used = _clean(activity.get(key))
+                if used in names:
+                    result["errors"].append(
+                        f"{kind} {used!r} is used by [{name}] ({key} = {used}). "
+                        "Change or disable that activity before removing the cohort."
+                    )
+    if result["errors"]:
+        result["conf"] = {}
+        return result
 
     transforms = OrderedDict()
     transforms["synthgen_hosts_" + world_id] = OrderedDict((("filename", os.path.basename(hosts)),))
@@ -694,6 +820,11 @@ def generate_inventory(apps_root, draft):
     def _num(key, default, cast=float):
         value = draft.get(key)
         return cast(value) if value not in (None, "") else default
+
+    for key in ("hosts_count", "users_count"):
+        n = _num(key, 1, int)
+        if not 1 <= n <= INVENTORY_MAX:
+            raise ValueError(f"{key} must be between 1 and {INVENTORY_MAX}, not {n}")
 
     result = inventory.generate_inventory(
         _lookups_dir(apps_root, app_name),
